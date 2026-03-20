@@ -5,7 +5,7 @@ import { EcologySystem } from './ecology';
 import { SpatialHash } from './spatial-hash';
 import { AgentSystem } from './fish';
 import { createSimTime } from './lunar';
-import { SPECIES, getMobileSpecies } from '../data/fish-species';
+import { getMobileSpecies } from '../data/fish-species';
 import { TerrainGrid } from './terrain';
 import {
   FishAgent,

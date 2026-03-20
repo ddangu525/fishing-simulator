@@ -68,7 +68,7 @@ export class EcologySystem {
     }
   }
 
-  update(dt: number, waterTemp: number, vx: Float32Array, vy: Float32Array): void {
+  update(dt: number, _waterTemp: number, vx: Float32Array, vy: Float32Array): void {
     this.updateSeaweed(dt);
     this.produceFromSeaweed(dt);
     this.advectPlankton(dt, vx, vy);

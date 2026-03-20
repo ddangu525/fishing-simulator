@@ -13,8 +13,8 @@ self.onmessage = (e: MessageEvent<WorkerMessage>) => {
   if (msg.type === 'step' && kernel) {
     kernel.step(msg.steps, msg.forces);
     const { vx, vy } = kernel.getVelocityField();
-    const vxBuf = vx.buffer;
-    const vyBuf = vy.buffer;
+    const vxBuf = vx.buffer as ArrayBuffer;
+    const vyBuf = vy.buffer as ArrayBuffer;
     (self as unknown as Worker).postMessage(
       { type: 'result', velocityX: vxBuf, velocityY: vyBuf } satisfies WorkerMessage,
       [vxBuf, vyBuf]

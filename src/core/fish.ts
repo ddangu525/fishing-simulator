@@ -1,4 +1,4 @@
-import { FishAgent, Vec2, GrowthStage } from './types';
+import { FishAgent, GrowthStage } from './types';
 import { SpatialHash } from './spatial-hash';
 import { TerrainGrid } from './terrain';
 import { SpeciesParams } from '../data/fish-species';

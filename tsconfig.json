@@ -10,7 +10,8 @@
     "outDir": "./dist",
     "rootDir": ".",
     "baseUrl": ".",
-    "paths": { "@/*": ["src/*"] }
+    "paths": { "@/*": ["src/*"] },
+    "skipLibCheck": true
   },
   "include": ["src", "tests"]
 }

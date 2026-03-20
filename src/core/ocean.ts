@@ -37,12 +37,13 @@ export class Ocean {
   init(terrainFlags: Uint8Array): void {
     if (this.worker) this.worker.terminate();
 
-    this.worker = new OceanWorker();
-    this.worker.onmessage = this.handleMessage.bind(this);
+    const worker = new OceanWorker();
+    this.worker = worker;
+    worker.onmessage = this.handleMessage.bind(this);
 
     // Transfer a copy of the terrain buffer to the worker
     const terrainCopy = terrainFlags.slice().buffer;
-    this.worker.postMessage(
+    worker.postMessage(
       { type: 'init', terrain: terrainCopy, width: this.width, height: this.height },
       [terrainCopy]
     );
