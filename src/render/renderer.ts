@@ -3,11 +3,10 @@ import { SkyRenderer } from './sky';
 import { SeaSurfaceRenderer } from './sea-surface';
 import { RockRenderer } from './rock';
 import { FishermanRenderer } from './fisherman';
+import { UnderwaterRenderer } from './underwater';
 import { HUDRenderer } from './hud';
 import { Simulation } from '../core/simulation';
 import type { ViewMode } from '../core/types';
-
-// TODO: import { UnderwaterRenderer } from './underwater'; — not yet implemented
 
 export class Renderer {
   private camera: Camera;
@@ -15,6 +14,7 @@ export class Renderer {
   private sea: SeaSurfaceRenderer;
   private rock: RockRenderer;
   private fisherman: FishermanRenderer;
+  private underwater: UnderwaterRenderer;
   private hud: HUDRenderer;
 
   constructor() {
@@ -23,6 +23,7 @@ export class Renderer {
     this.sea = new SeaSurfaceRenderer();
     this.rock = new RockRenderer();
     this.fisherman = new FishermanRenderer();
+    this.underwater = new UnderwaterRenderer();
     this.hud = new HUDRenderer();
   }
 
@@ -39,8 +40,17 @@ export class Renderer {
     this.sea.render(ctx, regions, time, weather, tidal.waterLevel);
 
     // 3. Omniscient underwater overlay
-    // TODO: implement UnderwaterRenderer and enable when viewMode === 'omniscient'
-    void viewMode;
+    if (viewMode === 'omniscient') {
+      this.underwater.render(ctx, regions, this.camera, {
+        terrain: sim.getTerrain(),
+        velocityX: sim.getVelocityField().vx,
+        velocityY: sim.getVelocityField().vy,
+        plankton: sim.getPlanktonGrid(),
+        agents: sim.getAgents(),
+        surfaceTemp: weather.surfaceTemp,
+        bottomTemp: weather.bottomTemp,
+      });
+    }
 
     // 4. Rock
     this.rock.render(ctx, regions, tidal.waterLevel);
