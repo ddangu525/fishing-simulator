@@ -1,0 +1,119 @@
+import { WeatherClass, WeatherState } from './types';
+
+export interface WeatherInitParams {
+  pressure?: number;
+  temperature?: number;
+  windDirection?: number;
+  windSpeed?: number;
+  humidity?: number;
+  surfaceTemp?: number;
+  bottomTemp?: number;
+}
+
+const SW_DIRECTION = (Math.PI * 5) / 4; // ~225 degrees, southwest
+
+export class WeatherSystem {
+  private pressure: number;
+  private temperature: number;
+  private windDirection: number;
+  private windSpeed: number;
+  private humidity: number;
+  private surfaceTemp: number;
+  private bottomTemp: number;
+  private time: number = 0;
+
+  constructor(init: WeatherInitParams = {}) {
+    this.pressure = init.pressure ?? 1015;
+    this.temperature = init.temperature ?? 22;
+    this.windDirection = init.windDirection ?? SW_DIRECTION;
+    this.windSpeed = init.windSpeed ?? 3;
+    this.humidity = init.humidity ?? 0.6;
+    this.surfaceTemp = init.surfaceTemp ?? 22;
+    this.bottomTemp = init.bottomTemp ?? 17;
+  }
+
+  /**
+   * Update weather state by dt seconds.
+   * - Pressure: random walk with mean reversion to 1013 hPa
+   * - Wind: derived from pressure deviation
+   * - Humidity: coupled to pressure (low pressure -> higher humidity)
+   * - Temperature: daily cycle
+   */
+  update(dt: number): void {
+    this.time += dt;
+
+    // Pressure random walk with mean reversion (Ornstein-Uhlenbeck style)
+    const meanPressure = 1013;
+    const reversionRate = 0.0001; // per second
+    const noiseAmplitude = 0.002; // hPa per second
+
+    const pressureNoise = (Math.random() - 0.5) * 2 * noiseAmplitude * dt;
+    const reversion = reversionRate * (meanPressure - this.pressure) * dt;
+    this.pressure += reversion + pressureNoise;
+    this.pressure = Math.max(900, Math.min(1100, this.pressure));
+
+    // Wind derived from pressure deviation
+    const pressureDev = this.pressure - meanPressure;
+    // Higher deviation from mean -> higher wind speed
+    const baseWindSpeed = Math.max(0, Math.abs(pressureDev) * 0.15);
+    const windNoise = (Math.random() - 0.5) * 0.5;
+    this.windSpeed = Math.max(0, baseWindSpeed + windNoise);
+
+    // Wind direction shifts based on pressure deviation
+    const directionShift = pressureDev * 0.001;
+    this.windDirection = ((this.windDirection + directionShift) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+
+    // Humidity coupled to pressure: low pressure -> higher humidity
+    const targetHumidity = Math.max(0, Math.min(1, 0.6 + (meanPressure - this.pressure) * 0.005));
+    const humidityLag = 0.00005;
+    this.humidity += humidityLag * (targetHumidity - this.humidity) * dt;
+    this.humidity = Math.max(0, Math.min(1, this.humidity));
+
+    // Daily temperature cycle (period = 86400s)
+    const dailyCycle = Math.sin((2 * Math.PI * this.time) / 86400);
+    this.temperature = 22 + 5 * dailyCycle;
+  }
+
+  /**
+   * Classify weather from current pressure and humidity.
+   * Priority (highest first): Typhoon -> Storm -> Rainy -> Cloudy -> Clear
+   */
+  private classifyWeather(): WeatherClass {
+    if (this.pressure < 960 && this.windSpeed > 20) {
+      return WeatherClass.Typhoon;
+    }
+    if (this.pressure < 1000 && this.humidity > 0.8) {
+      return WeatherClass.Storm;
+    }
+    if (this.humidity > 0.75) {
+      return WeatherClass.Rainy;
+    }
+    if (this.humidity > 0.6) {
+      return WeatherClass.Cloudy;
+    }
+    return WeatherClass.Clear;
+  }
+
+  /**
+   * Significant wave height (simplified):
+   * Hs ≈ 0.0016 * sqrt(fetchLength) * windSpeed
+   * Using fetchLength = 5000 m
+   */
+  private calculateWaveHeight(): number {
+    return 0.0016 * Math.sqrt(5000) * this.windSpeed;
+  }
+
+  getState(): WeatherState {
+    return {
+      pressure: this.pressure,
+      temperature: this.temperature,
+      windDirection: this.windDirection,
+      windSpeed: this.windSpeed,
+      humidity: this.humidity,
+      weatherClass: this.classifyWeather(),
+      waveHeight: this.calculateWaveHeight(),
+      surfaceTemp: this.surfaceTemp,
+      bottomTemp: this.bottomTemp,
+    };
+  }
+}
