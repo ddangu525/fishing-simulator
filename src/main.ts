@@ -76,8 +76,8 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.minDistance = 8;
 controls.maxDistance = 120;
-controls.maxPolarAngle = Math.PI * 0.48;
-controls.minPolarAngle = Math.PI * 0.05; // allow looking almost straight up at sky
+controls.maxPolarAngle = Math.PI * 0.85; // can look down steeply
+controls.minPolarAngle = 0.01; // can look almost straight up at sky
 controls.update();
 
 // =============================================================================
