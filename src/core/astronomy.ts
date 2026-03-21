@@ -162,10 +162,12 @@ export function getMoonPosition(
   lat: number = DEFAULT_LAT,
   lng: number = DEFAULT_LNG,
 ): CelestialPosition {
-  // Moon is offset from sun by ~phase * 360° in ecliptic longitude
-  // Approximate by shifting the time used for calculation
-  const phaseOffsetHours = moonPhase * 24; // 0=with sun, 0.5=12h behind
-  const moonDate = new Date(date.getTime() + phaseOffsetHours * 3600_000);
+  // Moon lags behind the sun by phase × 24 hours.
+  // New moon (0): same as sun. Waxing crescent (0.1): 2.4h behind (east of sun).
+  // Full moon (0.5): 12h behind = opposite side of sky.
+  // We SUBTRACT the offset so the moon is east of (behind) the sun.
+  const phaseOffsetHours = moonPhase * 24;
+  const moonDate = new Date(date.getTime() - phaseOffsetHours * 3600_000);
 
   // Use sun formula with the shifted time (rough but effective)
   const pos = getSunPosition(moonDate, lat, lng);

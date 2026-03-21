@@ -60,6 +60,7 @@ export class SkySystem {
 
   // Moon
   private moonMesh: THREE.Mesh;
+  private moonShadow: THREE.Mesh; // dark sphere for phase visualization
   private moonGlowMesh: THREE.Mesh;
   private moonLight: THREE.DirectionalLight;
 
@@ -109,6 +110,17 @@ export class SkySystem {
     this.moonMesh.name = 'moon';
     this.moonMesh.visible = false;
     scene.add(this.moonMesh);
+
+    // Moon shadow sphere (same size, dark, offset to show phase)
+    const moonShadowGeom = new THREE.SphereGeometry(5.1, 8, 6);
+    const moonShadowMat = new THREE.MeshBasicMaterial({
+      color: 0x000005,
+      fog: false,
+    });
+    this.moonShadow = new THREE.Mesh(moonShadowGeom, moonShadowMat);
+    this.moonShadow.name = 'moon-shadow';
+    this.moonShadow.visible = false;
+    scene.add(this.moonShadow);
 
     // Moon glow (larger halo around moon)
     const moonGlowGeom = new THREE.SphereGeometry(12, 10, 6);
@@ -253,9 +265,10 @@ export class SkySystem {
 
   private updateMoon(moonPhase: number, moonPos: CelestialPosition): void {
     const illumination = Math.sin(moonPhase * Math.PI);
-    const visible = moonPos.altitude > -0.05 && illumination > 0.05;
+    const visible = moonPos.altitude > -0.05 && illumination > 0.02;
 
     this.moonMesh.visible = visible;
+    this.moonShadow.visible = visible && illumination < 0.95; // hide shadow at full moon
     this.moonGlowMesh.visible = visible;
 
     if (visible) {
@@ -264,11 +277,27 @@ export class SkySystem {
       this.moonGlowMesh.position.copy(worldPos);
       this.moonLight.position.copy(worldPos);
 
-      const scale = 0.7 + illumination * 0.3;
-      this.moonMesh.scale.setScalar(scale);
+      // Moon stays same size (phase shown by shadow, not scale)
+      this.moonMesh.scale.setScalar(1);
 
-      const moonColor = illumination > 0.7 ? 0xffffdd : 0xddddcc;
+      const moonColor = illumination > 0.7 ? 0xffffdd : 0xeeeedd;
       (this.moonMesh.material as THREE.MeshBasicMaterial).color.setHex(moonColor);
+
+      // --- Phase visualization: offset shadow sphere ---
+      // Shadow covers the unilluminated portion.
+      // Waxing (0→0.5): shadow on the LEFT (west), lit on RIGHT (east)
+      // Waning (0.5→1): shadow on the RIGHT (east), lit on LEFT (west)
+      const isWaxing = moonPhase < 0.5;
+      // Shadow offset: large at new moon (covers all), zero at full
+      // illumination = sin(phase * PI): 0 at new/old, 1 at full
+      const shadowOffset = (1 - illumination) * 4.5; // 0-4.5 units
+
+      // Direction: perpendicular to camera view, roughly east-west
+      // Offset in world X direction (positive = east)
+      const shadowDir = isWaxing ? -1 : 1; // waxing: shadow on left(-x=west)
+      this.moonShadow.position.copy(worldPos);
+      this.moonShadow.position.x += shadowDir * shadowOffset;
+      this.moonShadow.scale.setScalar(1);
 
       const glowMat = this.moonGlowMesh.material as THREE.MeshBasicMaterial;
       glowMat.opacity = illumination * 0.2;
@@ -276,6 +305,7 @@ export class SkySystem {
       this.moonLight.intensity = illumination * 0.3;
     } else {
       this.moonLight.intensity = 0;
+      this.moonShadow.visible = false;
     }
   }
 
