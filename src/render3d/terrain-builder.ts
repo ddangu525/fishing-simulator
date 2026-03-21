@@ -174,25 +174,24 @@ export class TerrainBuilder {
    * Traces contour lines at the given depth levels using marching squares on the
    * terrain grid (downsampled by SAMPLE_STEP_X / SAMPLE_STEP_Z).
    */
-  private buildContourLines(terrain: TerrainGrid): THREE.Line[] {
-    const lines: THREE.Line[] = [];
+  private buildContourLines(terrain: TerrainGrid): THREE.LineSegments[] {
+    const lines: THREE.LineSegments[] = [];
 
     for (const level of CONTOUR_DEPTHS) {
-      const points = this.traceContour(terrain, level);
-      if (points.length < 2) continue;
+      const segments = this.traceContourSegments(terrain, level);
+      if (segments.length < 2) continue;
 
-      const geom = new THREE.BufferGeometry().setFromPoints(points);
+      const geom = new THREE.BufferGeometry().setFromPoints(segments);
       const mat = new THREE.LineBasicMaterial({
         color: COLOR_CONTOUR,
         transparent: true,
-        opacity: 0.4,
+        opacity: 0.25,
         depthWrite: false,
       });
 
-      const line = new THREE.Line(geom, mat);
+      const line = new THREE.LineSegments(geom, mat);
       line.name = `contour-${Math.abs(level)}m`;
-      // Raise slightly above terrain to avoid z-fighting
-      line.position.y = 0.05;
+      line.position.y = 0.1;
       lines.push(line);
     }
 
@@ -200,46 +199,69 @@ export class TerrainBuilder {
   }
 
   /**
-   * Simple contour tracer: walks each cell edge looking for the depth crossing.
-   * Produces an unordered set of short segments. For a pixel-art aesthetic this
-   * "noisy" approach is acceptable — the lines don't need to be perfectly
-   * connected curves.
+   * Marching squares contour tracer.
+   * For each grid cell, finds edge crossings and connects them as line segments.
+   * Returns pairs of points (for THREE.LineSegments: [p0,p1, p2,p3, ...]).
    */
-  private traceContour(terrain: TerrainGrid, level: number): THREE.Vector3[] {
-    const points: THREE.Vector3[] = [];
+  private traceContourSegments(terrain: TerrainGrid, level: number): THREE.Vector3[] {
+    const segments: THREE.Vector3[] = [];
     const stepX = Math.round(SAMPLE_STEP_X);
     const stepZ = Math.round(SAMPLE_STEP_Z);
 
     for (let gz = 0; gz < GRID_HEIGHT - stepZ; gz += stepZ) {
       for (let gx = 0; gx < GRID_WIDTH - stepX; gx += stepX) {
-        const d00 = terrain.getDepth(gx, gz);
-        const d10 = terrain.getDepth(gx + stepX, gz);
-        const d01 = terrain.getDepth(gx, gz + stepZ);
+        const d00 = terrain.getDepth(gx, gz);              // top-left
+        const d10 = terrain.getDepth(gx + stepX, gz);      // top-right
+        const d01 = terrain.getDepth(gx, gz + stepZ);      // bottom-left
+        const d11 = terrain.getDepth(gx + stepX, gz + stepZ); // bottom-right
 
-        // Check horizontal edge (gx -> gx+stepX at gz)
-        if ((d00 - level) * (d10 - level) < 0) {
+        // Classify corners: 1 if above level, 0 if below
+        const c00 = d00 >= level ? 1 : 0;
+        const c10 = d10 >= level ? 1 : 0;
+        const c01 = d01 >= level ? 1 : 0;
+        const c11 = d11 >= level ? 1 : 0;
+        const caseIndex = c00 | (c10 << 1) | (c01 << 2) | (c11 << 3);
+
+        if (caseIndex === 0 || caseIndex === 15) continue; // all same side
+
+        // Interpolated crossing points on each edge
+        const crossings: THREE.Vector3[] = [];
+
+        // Top edge (d00 → d10)
+        if (c00 !== c10) {
           const t = (level - d00) / (d10 - d00);
-          const crossGx = gx + t * stepX;
-          points.push(new THREE.Vector3(
-            gridXToWorldX(crossGx),
-            level + 0.1,
-            gridYToWorldZ(gz),
-          ));
+          crossings.push(new THREE.Vector3(
+            gridXToWorldX(gx + t * stepX), level + 0.1, gridYToWorldZ(gz)));
+        }
+        // Right edge (d10 → d11)
+        if (c10 !== c11) {
+          const t = (level - d10) / (d11 - d10);
+          crossings.push(new THREE.Vector3(
+            gridXToWorldX(gx + stepX), level + 0.1, gridYToWorldZ(gz + t * stepZ)));
+        }
+        // Bottom edge (d01 → d11)
+        if (c01 !== c11) {
+          const t = (level - d01) / (d11 - d01);
+          crossings.push(new THREE.Vector3(
+            gridXToWorldX(gx + t * stepX), level + 0.1, gridYToWorldZ(gz + stepZ)));
+        }
+        // Left edge (d00 → d01)
+        if (c00 !== c01) {
+          const t = (level - d00) / (d01 - d00);
+          crossings.push(new THREE.Vector3(
+            gridXToWorldX(gx), level + 0.1, gridYToWorldZ(gz + t * stepZ)));
         }
 
-        // Check vertical edge (gz -> gz+stepZ at gx)
-        if ((d00 - level) * (d01 - level) < 0) {
-          const t = (level - d00) / (d01 - d00);
-          const crossGz = gz + t * stepZ;
-          points.push(new THREE.Vector3(
-            gridXToWorldX(gx),
-            level + 0.1,
-            gridYToWorldZ(crossGz),
-          ));
+        // Connect crossings as segments (2 or 4 crossings per cell)
+        if (crossings.length >= 2) {
+          segments.push(crossings[0], crossings[1]);
+        }
+        if (crossings.length >= 4) {
+          segments.push(crossings[2], crossings[3]);
         }
       }
     }
 
-    return points;
+    return segments;
   }
 }
