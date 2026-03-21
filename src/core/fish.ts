@@ -76,14 +76,15 @@ export class AgentSystem {
     for (const agent of this.agents) {
       const species = this.speciesMap.get(agent.id)!;
 
-      // Day/night activity: nocturnal = active at night (hour < 6 || hour >= 20)
+      // Day/night activity
       const isNight = hour < 6 || hour >= 20;
-      agent.isActive = species.nocturnal ? isNight : !species.nocturnal;
+      // Nocturnal species active at night, diurnal species active during day
+      agent.isActive = species.nocturnal ? isNight : !isNight;
 
       if (!agent.isActive) {
-        // Inactive: minimal drift only
-        agent.velocity.x *= 0.1;
-        agent.velocity.y *= 0.1;
+        // Inactive: slow drift, not completely frozen
+        agent.velocity.x *= 0.92;
+        agent.velocity.y *= 0.92;
       } else {
         // Active: Boids behavior + wander + current
 
