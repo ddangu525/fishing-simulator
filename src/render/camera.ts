@@ -4,6 +4,10 @@ const MIN_ANGLE = 30;
 const MAX_ANGLE = 60;
 const DEFAULT_ANGLE = 45;
 
+const MIN_YAW = -45;
+const MAX_YAW = 45;
+const DEFAULT_YAW = 0;
+
 // World coordinate space:
 //   X: 0–100m (east–west)
 //   Y: 0–50m  (south–north, 0 = near fisherman, 50 = far horizon)
@@ -31,6 +35,7 @@ export interface CameraRegions {
  */
 export class Camera {
   private angle: number = DEFAULT_ANGLE;
+  private yaw: number = DEFAULT_YAW;
 
   getAngle(): number {
     return this.angle;
@@ -38,6 +43,14 @@ export class Camera {
 
   setAngle(deg: number): void {
     this.angle = Math.max(MIN_ANGLE, Math.min(MAX_ANGLE, deg));
+  }
+
+  getYaw(): number {
+    return this.yaw;
+  }
+
+  setYaw(deg: number): void {
+    this.yaw = Math.max(MIN_YAW, Math.min(MAX_YAW, deg));
   }
 
   /**
@@ -102,8 +115,14 @@ export class Camera {
     // Center the strip horizontally
     const leftEdge = (CANVAS_WIDTH - widthAtY) / 2;
 
-    // Map worldX [0, 100] → [leftEdge, leftEdge + widthAtY]
-    const screenX = leftEdge + (worldX / 100) * widthAtY;
+    // Apply yaw rotation: shift worldX based on distance from camera.
+    // tan(yaw) * distance creates perspective parallax —
+    // near objects barely shift, far objects shift significantly.
+    const yawRad = this.yaw * Math.PI / 180;
+    const effectiveWorldX = worldX - clampedY * Math.tan(yawRad);
+
+    // Map effectiveWorldX [0, 100] → [leftEdge, leftEdge + widthAtY]
+    const screenX = leftEdge + (effectiveWorldX / 100) * widthAtY;
 
     return { x: screenX, y: screenY };
   }

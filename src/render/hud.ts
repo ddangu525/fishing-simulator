@@ -49,12 +49,16 @@ export class HUDRenderer {
     speed: SpeedMultiplier,
     viewMode: ViewMode,
     _cameraAngle: number,
+    cameraYaw: number = 0,
   ): void {
     this.drawInfoPanel(ctx, simTime, weather, tidal);
     this.drawTideChart(ctx, simTime);
     this.drawSpeedControl(ctx, speed);
     if (viewMode === 'omniscient') {
       this.drawOmniscientBadge(ctx);
+    }
+    if (cameraYaw !== 0) {
+      this.drawCameraYaw(ctx, cameraYaw);
     }
   }
 
@@ -284,6 +288,28 @@ export class HUDRenderer {
     });
 
     ctx.textAlign = 'left'; // reset
+  }
+
+  // ── Top-right camera yaw indicator ──────────────────────────────────────────
+  private drawCameraYaw(ctx: CanvasRenderingContext2D, yaw: number): void {
+    const dir = yaw > 0 ? '→' : '←';
+    const text = `${dir} ${Math.abs(yaw).toFixed(0)}°`;
+    ctx.font = '10px monospace';
+    const tw = ctx.measureText(text).width;
+    const ph = 20;
+    const pw = tw + 16;
+    const px = CANVAS_WIDTH - pw - 8;
+    const py = 34;
+
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath();
+    ctx.roundRect(px, py, pw, ph, 4);
+    ctx.fill();
+
+    ctx.fillStyle = '#c0d8f0';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText(text, px + 8, py + ph / 2);
   }
 
   // ── Top-right omniscient badge ───────────────────────────────────────────────

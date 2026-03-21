@@ -39,6 +39,56 @@ const PLANKTON_STEP_Y = 50;
 /** Maximum arrow length in screen pixels */
 const MAX_ARROW_PX = 18;
 
+// ── Species visual identity ──────────────────────────────────────────────────
+
+/** Unique hex color per species (inspired by real-life fish colors) */
+const SPECIES_COLOR: Record<string, string> = {
+  // Fish
+  black_bream:    '#7B8FA0', // 감성돔 — steel blue
+  red_bream:      '#E06070', // 참돔 — coral red
+  rockfish:       '#A06040', // 볼락 — warm brown
+  black_rockfish: '#606080', // 우럭 — slate
+  sea_bass:       '#C0D0E0', // 농어 — bright silver
+  girella:        '#408060', // 벵에돔 — teal green
+  parrotfish:     '#8888A0', // 돌돔 — pewter
+  mullet:         '#70A070', // 숭어 — sage green
+  halfbeak:       '#A0D0E0', // 학꽁치 — sky blue
+  mackerel:       '#3080B0', // 고등어 — ocean blue
+  horse_mackerel: '#C0B060', // 전갱이 — gold
+  greenling:      '#509050', // 쥐노래미 — forest green
+  surf_perch:     '#D0A870', // 망상어 — sand
+  puffer:         '#E0D080', // 복어 — pale gold
+  flounder:       '#907050', // 넙치 — earth brown
+  // Invertebrates
+  spear_squid:    '#B080D0', // 무늬오징어 — lavender
+  octopus:        '#C04040', // 문어 — crimson
+  blue_crab:      '#4080C0', // 꽃게 — royal blue
+  sea_urchin:     '#704090', // 성게 — deep purple
+  starfish:       '#E08030', // 불가사리 — bright orange
+  barnacle:       '#A0A090', // 따개비 — stone gray
+  mussel:         '#303060', // 홍합 — navy
+  top_shell:      '#806040', // 소라 — walnut
+};
+
+/** Base ellipse radius (px) per species — roughly proportional to real body size */
+const SPECIES_SIZE: Record<string, number> = {
+  black_bream: 4,    red_bream: 5,      rockfish: 3.5,
+  black_rockfish: 5, sea_bass: 7,       girella: 4,
+  parrotfish: 5,     mullet: 5,         halfbeak: 3,
+  mackerel: 3.5,     horse_mackerel: 3, greenling: 3.5,
+  surf_perch: 2.5,   puffer: 4,         flounder: 6,
+  spear_squid: 4,    octopus: 5,        blue_crab: 3,
+  sea_urchin: 2,     starfish: 3,       barnacle: 1.5,
+  mussel: 1.5,       top_shell: 2,
+};
+
+function hexToRgba(hex: string, alpha: number): string {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r},${g},${b},${alpha.toFixed(2)})`;
+}
+
 // ── UnderwaterRenderer ────────────────────────────────────────────────────────
 
 export class UnderwaterRenderer {
@@ -450,48 +500,71 @@ export class UnderwaterRenderer {
   ): void {
     ctx.save();
     ctx.font = '7px monospace';
-    ctx.textBaseline = 'bottom';
+    ctx.textBaseline = 'middle';
+
+    // Pre-compute world positions for visible agents
+    const visible: Array<{
+      worldX: number;
+      worldY: number;
+      speciesId: string;
+      category: string;
+      nameKo: string;
+    }> = [];
 
     for (const agent of agents) {
       if (!agent.isActive) continue;
-
       const species = getSpecies(agent.speciesId);
       if (!species) continue;
 
-      // Convert agent grid position to world coords
-      // position.x is in grid cells [0, GRID_WIDTH], position.y in [0, GRID_HEIGHT]
-      const worldX = (agent.position.x / GRID_WIDTH) * WORLD_W;
-      const worldY = WORLD_H - (agent.position.y / GRID_HEIGHT) * WORLD_H;
+      visible.push({
+        worldX: (agent.position.x / GRID_WIDTH) * WORLD_W,
+        worldY: WORLD_H - (agent.position.y / GRID_HEIGHT) * WORLD_H,
+        speciesId: species.id,
+        category: species.category,
+        nameKo: species.nameKo,
+      });
+    }
 
-      const sp = camera.worldToScreen(worldX, worldY);
+    // Sort by worldY descending: farthest (large worldY) drawn first,
+    // so near agents paint on top — proper depth ordering.
+    visible.sort((a, b) => b.worldY - a.worldY);
 
-      // Ellipse size based on species speed (proxy for body size)
-      const rx = 2 + Math.min(species.speed, 10) * 0.5;
+    for (const v of visible) {
+      const sp = camera.worldToScreen(v.worldX, v.worldY);
+
+      // Depth fraction: 0 = near fisherman, 1 = far horizon
+      const depthFrac = v.worldY / WORLD_H;
+
+      // Perspective scale: near = 1.0, far = 0.3
+      const perspScale = 1.0 - depthFrac * 0.7;
+
+      // Species-specific base size
+      const baseSize = SPECIES_SIZE[v.speciesId] ?? 3;
+      const rx = baseSize * perspScale;
       const ry = rx * 0.55;
 
-      // Color by category
-      let fillColor: string;
-      let strokeColor: string;
-      if (species.category === 'invertebrate') {
-        fillColor   = 'rgba(255,180,60,0.55)';
-        strokeColor = 'rgba(255,200,100,0.7)';
-      } else {
-        fillColor   = 'rgba(80,200,255,0.5)';
-        strokeColor = 'rgba(120,220,255,0.8)';
-      }
+      // Skip agents too small to meaningfully see
+      if (rx < 0.5) continue;
 
-      ctx.fillStyle   = fillColor;
-      ctx.strokeStyle = strokeColor;
-      ctx.lineWidth   = 0.5;
+      // Species-unique color with depth-based alpha
+      const hex = SPECIES_COLOR[v.speciesId] ?? (v.category === 'invertebrate' ? '#FFB43C' : '#50C8FF');
+      const fillAlpha = 0.25 + perspScale * 0.50;   // 0.25 (far) → 0.75 (near)
+      const strokeAlpha = Math.min(1, fillAlpha + 0.2);
+
+      ctx.fillStyle   = hexToRgba(hex, fillAlpha);
+      ctx.strokeStyle = hexToRgba(hex, strokeAlpha);
+      ctx.lineWidth   = perspScale > 0.6 ? 0.8 : 0.4;
 
       ctx.beginPath();
       ctx.ellipse(sp.x, sp.y, rx, ry, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Species Korean name label
-      ctx.fillStyle = 'rgba(220,255,220,0.75)';
-      ctx.fillText(species.nameKo, sp.x + rx + 1, sp.y);
+      // Labels only for agents large enough on screen (near + big species)
+      if (rx >= 2.5) {
+        ctx.fillStyle = `rgba(220,255,220,${(fillAlpha * 0.9).toFixed(2)})`;
+        ctx.fillText(v.nameKo, sp.x + rx + 2, sp.y);
+      }
     }
 
     ctx.restore();

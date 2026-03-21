@@ -65,6 +65,19 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
     case 'E':
       renderer.getCamera().setAngle(renderer.getCamera().getAngle() + 5);
       break;
+    case 'a':
+    case 'A':
+      renderer.getCamera().setYaw(renderer.getCamera().getYaw() - 5);
+      break;
+    case 'd':
+    case 'D':
+      renderer.getCamera().setYaw(renderer.getCamera().getYaw() + 5);
+      break;
+    case 'r':
+    case 'R':
+      renderer.getCamera().setYaw(0);
+      renderer.getCamera().setAngle(45);
+      break;
   }
 });
 
@@ -74,6 +87,45 @@ canvas.addEventListener('wheel', (e: WheelEvent) => {
   const delta = e.deltaY > 0 ? 5 : -5;
   renderer.getCamera().setAngle(renderer.getCamera().getAngle() + delta);
 }, { passive: false });
+
+// Mouse drag for camera orbit (horizontal = yaw, vertical = pitch)
+let isDragging = false;
+let dragStartX = 0;
+let dragStartY = 0;
+let dragStartYaw = 0;
+let dragStartAngle = 0;
+
+canvas.addEventListener('mousedown', (e: MouseEvent) => {
+  isDragging = true;
+  dragStartX = e.clientX;
+  dragStartY = e.clientY;
+  dragStartYaw = renderer.getCamera().getYaw();
+  dragStartAngle = renderer.getCamera().getAngle();
+  canvas.style.cursor = 'grabbing';
+});
+
+document.addEventListener('mousemove', (e: MouseEvent) => {
+  if (!isDragging) return;
+  const dx = e.clientX - dragStartX;
+  const dy = e.clientY - dragStartY;
+
+  // Horizontal drag → yaw (90° across full canvas width)
+  const yawSensitivity = 90 / CANVAS_WIDTH;
+  renderer.getCamera().setYaw(dragStartYaw - dx * yawSensitivity);
+
+  // Vertical drag → pitch (30° across full canvas height)
+  const pitchSensitivity = 30 / CANVAS_HEIGHT;
+  renderer.getCamera().setAngle(dragStartAngle + dy * pitchSensitivity);
+});
+
+document.addEventListener('mouseup', () => {
+  if (isDragging) {
+    isDragging = false;
+    canvas.style.cursor = 'grab';
+  }
+});
+
+canvas.style.cursor = 'grab';
 
 // Start
 requestAnimationFrame(gameLoop);

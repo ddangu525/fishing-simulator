@@ -59,7 +59,7 @@ export class Renderer {
     this.fisherman.render(ctx, regions, this.camera.getAngle());
 
     // 6. HUD
-    this.hud.render(ctx, simTime, weather, tidal, sim.getSpeed(), viewMode, this.camera.getAngle());
+    this.hud.render(ctx, simTime, weather, tidal, sim.getSpeed(), viewMode, this.camera.getAngle(), this.camera.getYaw());
   }
 
   getCamera(): Camera { return this.camera; }
