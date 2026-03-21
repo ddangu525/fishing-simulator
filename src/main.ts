@@ -22,6 +22,7 @@ import { FishingSystem } from './core/fishing';
 import { CatchLog } from './core/catch-log';
 import { Encyclopedia } from './ui/encyclopedia';
 import { SessionStats } from './core/session-stats';
+import { FishingVisuals } from './render3d/fishing-visuals';
 
 // =============================================================================
 // DOM Setup
@@ -196,6 +197,7 @@ const catchLog = new CatchLog();
 const encyclopedia = new Encyclopedia(wrapper, catchLog);
 
 const fishingSystem = new FishingSystem();
+const fishingVisuals = new FishingVisuals(scene);
 const sessionStats = new SessionStats();
 fishingSystem.setLocationId(simulation.getLocation().id);
 fishingSystem.onNibble = () => { soundSystem.playBite(); sessionStats.recordBite(); };
@@ -415,8 +417,7 @@ function gameLoop(nowMs: number): void {
     }
   });
 
-  // Bobber animation
-  bobber.position.y = -1.8 + Math.sin(nowMs * 0.002) * 0.15;
+  // Bobber animation handled by FishingVisuals
 
   // --- Update fish positions from simulation agents ---
   const terrain = simulation.getTerrain();
@@ -445,6 +446,21 @@ function gameLoop(nowMs: number): void {
 
   // --- Fishing system ---
   fishingSystem.update(dtSec, simulation.getAgents(), simTime, weather, tidal, GRID_WIDTH, GRID_HEIGHT);
+
+  // --- Fishing visuals (bobber animation, hooked fish) ---
+  const targetAgent = fishingSystem.getTargetAgent();
+  const hookedFishColor = targetAgent ? (FISH_PALETTE[targetAgent.speciesId] ?? 0x6688AA) : 0x6688AA;
+  fishingVisuals.update(
+    fishingSystem.getState(),
+    fishingSystem.getStateTimer(),
+    fishingSystem.getTension(),
+    bobber,
+    FM,
+    fishingSystem.getHookWorldPos(),
+    hookedFishColor,
+    tidal.waterLevel,
+    fishingSystem.isFishPulling(),
+  );
 
   // --- Camera update ---
   controls.update();

@@ -265,23 +265,41 @@ export class FishingSystem {
     }
   }
 
+  private fishPullTimer = 0;
+  private fishIsPulling = false;
+
   private updateFighting(dt: number): void {
-    // Fish pulls: tension increases over time
-    this.tension += this.fightResistance * dt * 0.3;
+    // Fish pulls intermittently (돌진) — not constant
+    this.fishPullTimer -= dt;
+    if (this.fishPullTimer <= 0) {
+      this.fishIsPulling = !this.fishIsPulling;
+      // Pull for 0.5-1.5s, rest for 1-3s
+      this.fishPullTimer = this.fishIsPulling
+        ? 0.5 + Math.random() * 1.0
+        : 1.0 + Math.random() * 2.0;
+    }
+
+    if (this.fishIsPulling) {
+      // Fish is pulling hard — tension spikes
+      this.tension += this.fightResistance * dt * 0.5;
+    } else {
+      // Fish resting — tension naturally drops
+      this.tension -= dt * 0.08;
+    }
 
     // Fish stamina decreases over time
-    this.fightResistance = Math.max(0.05, this.fightResistance - dt * 0.02);
+    this.fightResistance = Math.max(0.03, this.fightResistance - dt * 0.015);
 
     if (this.isReeling) {
       // Reeling increases tension and progress
-      this.tension += dt * 0.2;
-      this.fightProgress += dt * 0.12;
+      this.tension += dt * 0.15;
+      this.fightProgress += dt * 0.1;
       // Periodic reel sound
       if (Math.random() < dt * 5 && this.onReel) this.onReel();
     } else {
-      // Not reeling: tension slowly decreases, progress slowly decreases
-      this.tension -= dt * 0.15;
-      this.fightProgress -= dt * 0.03;
+      // Not reeling: tension decreases, progress slowly decreases
+      this.tension -= dt * 0.12;
+      this.fightProgress -= dt * 0.02;
     }
 
     // Clamp
@@ -318,4 +336,6 @@ export class FishingSystem {
   getCaughtFish(): CaughtFish | null { return this.caughtFish; }
   getStateTimer(): number { return this.stateTimer; }
   getHookWorldPos(): { x: number; z: number } { return { x: this.castWorldX, z: this.castWorldZ }; }
+  getTargetAgent(): FishAgent | null { return this.targetAgent; }
+  isFishPulling(): boolean { return this.fishIsPulling; }
 }
