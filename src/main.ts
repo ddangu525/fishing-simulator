@@ -477,6 +477,9 @@ function gameLoop(nowMs: number): void {
   // --- Render ---
   renderer.render(scene, camera);
 
+  // --- Sync date picker with simulation time ---
+  datePicker.value = `${simTime.year}-${pad(simTime.month)}-${pad(simTime.day)}T${pad(simTime.hour)}:${pad(simTime.minute)}`;
+
   // --- Update HUD ---
   hudOverlay.update(
     simTime,

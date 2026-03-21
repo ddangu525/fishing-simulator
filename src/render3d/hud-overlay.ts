@@ -133,6 +133,18 @@ export class HUDOverlay {
     this.celestialLine.style.color = 'rgba(180,180,180,0.5)';
     this.celestialLine.style.fontSize = '8px';
     this.timeLine.style.color = '#ffee88';
+    this.timeLine.style.cursor = 'pointer';
+    this.timeLine.style.pointerEvents = 'auto';
+    this.timeLine.title = '클릭하여 날짜/시간 변경';
+    this.timeLine.addEventListener('click', () => {
+      // Open the hidden date picker
+      const picker = document.getElementById('date-picker') as HTMLInputElement | null;
+      if (picker) {
+        picker.style.pointerEvents = 'auto';
+        picker.showPicker();
+        picker.style.pointerEvents = 'none';
+      }
+    });
 
     this.infoPanel.appendChild(this.weatherLine);
     this.infoPanel.appendChild(this.windLine);
