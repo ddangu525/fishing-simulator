@@ -29,6 +29,7 @@ export class FishingVisuals {
   // Hooked fish mesh (shown during nibble/fighting/landing)
   private hookedFishMesh: THREE.Group | null = null;
   private hookedFishColor = 0x6688AA;
+  private hookedFishSpeciesId = '';
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -48,6 +49,7 @@ export class FishingVisuals {
     waterLevel: number,
     fishPulling: boolean,
     parts?: FishermanParts,
+    speciesId?: string,
   ): void {
     // Animate fisherman body
     if (parts) this.animateFisherman(state, timer, tension, fishPulling, parts);
@@ -104,6 +106,7 @@ export class FishingVisuals {
           hookWorldPos.z + 0.5,
           fishColor,
           0.4, // small scale during nibble
+          speciesId,
         );
         break;
       }
@@ -129,6 +132,7 @@ export class FishingVisuals {
           hookWorldPos.z + fishOffsetZ,
           fishColor,
           0.6 + tension * 0.4, // bigger when fighting hard
+          speciesId,
         );
         break;
       }
@@ -140,7 +144,7 @@ export class FishingVisuals {
         const fishZ = hookWorldPos.z * (1 - landT) + fmPos.z * landT;
         const fishY = waterLevel - 1 + landT * 2; // rises out of water
         bobber.visible = false;
-        this.showHookedFish(fishX, fishY, fishZ, fishColor, 0.8);
+        this.showHookedFish(fishX, fishY, fishZ, fishColor, 0.8, speciesId);
         break;
       }
 
@@ -153,7 +157,7 @@ export class FishingVisuals {
           if (this.hookedFishMesh) {
             this.hookedFishMesh.rotation.y += 0.03;
           }
-          this.showHookedFish(fmPos.x - 2, displayY, fmPos.z, fishColor, 1.0);
+          this.showHookedFish(fmPos.x - 2, displayY, fmPos.z, fishColor, 1.0, speciesId);
         } else {
           // Phase 2: Fish arcs into the bucket (바스켓)
           // Bucket is at FM + (0.8, 0, -1.2) relative
@@ -176,7 +180,7 @@ export class FishingVisuals {
           if (arcT >= 1) {
             this.hideHookedFish(); // gone into bucket
           } else {
-            this.showHookedFish(px, py, pz, fishColor, scale);
+            this.showHookedFish(px, py, pz, fishColor, scale, speciesId);
             if (this.hookedFishMesh) {
               this.hookedFishMesh.rotation.y += 0.05;
               this.hookedFishMesh.rotation.x = arcT * Math.PI * 0.5;
@@ -280,12 +284,14 @@ export class FishingVisuals {
     }
   }
 
-  private showHookedFish(x: number, y: number, z: number, color: number, scale: number): void {
-    if (!this.hookedFishMesh || this.hookedFishColor !== color) {
+  private showHookedFish(x: number, y: number, z: number, color: number, scale: number, speciesId?: string): void {
+    const sid = speciesId ?? '';
+    if (!this.hookedFishMesh || this.hookedFishColor !== color || this.hookedFishSpeciesId !== sid) {
       this.hideHookedFish();
       const builder = new FishBuilder();
-      this.hookedFishMesh = builder.createFish(color, 1.5);
+      this.hookedFishMesh = builder.createCreature(sid, color, 1.5);
       this.hookedFishColor = color;
+      this.hookedFishSpeciesId = sid;
       this.scene.add(this.hookedFishMesh);
     }
     this.hookedFishMesh.visible = true;
