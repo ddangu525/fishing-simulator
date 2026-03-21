@@ -10,9 +10,10 @@ import { FishBuilder } from './render3d/fish-builder';
 import { FishermanBuilder } from './render3d/fisherman-builder';
 import { SkySystem } from './render3d/sky-system';
 import { WeatherFX } from './render3d/weather-fx';
-import { HUDOverlay } from './render3d/hud-overlay';
+import { HUDOverlay, LegendEntry } from './render3d/hud-overlay';
 import { CompassOverlay } from './render3d/compass';
 import { getSpecies } from './data/fish-species';
+// Location data is used via simulation.getLocation() and HUD imports
 
 // =============================================================================
 // DOM Setup
@@ -50,33 +51,14 @@ const FM = new THREE.Vector3(23, 3, 0);
 camera.position.set(FM.x + 8, FM.y + 8, FM.z + 15);
 
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(FM.x - 5, 0, FM.z); // initial target
+// Fixed target: slightly toward sea from fisherman (stable orbit pivot)
+controls.target.set(FM.x - 5, FM.y - 2, FM.z);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.minDistance = 8;
 controls.maxDistance = 120;
-controls.maxPolarAngle = Math.PI * 0.48;
+controls.maxPolarAngle = Math.PI * 0.42; // allow looking slightly upward to see sky/moon
 controls.update();
-
-/**
- * Dynamic camera target: push the look-at point PAST the fisherman
- * so the fisherman appears at the screen edge, not center.
- * - From behind: fisherman at bottom, sea fills top
- * - From side: fisherman at one edge, sea fills rest
- * - Zoomed out: fisherman pushed further to edge
- */
-const _dirVec = new THREE.Vector3();
-function updateDynamicTarget(): void {
-  _dirVec.subVectors(FM, camera.position);
-  _dirVec.y = 0;
-  _dirVec.normalize();
-
-  const dist = camera.position.distanceTo(FM);
-  const lookAhead = Math.max(8, dist * 0.35);
-
-  controls.target.copy(FM).addScaledVector(_dirVec, lookAhead);
-  controls.target.y = Math.max(-3, controls.target.y);
-}
 
 // =============================================================================
 // Simulation
@@ -90,7 +72,7 @@ const simulation = new Simulation();
 
 // Terrain
 const terrainBuilder = new TerrainBuilder();
-const terrainGroup = terrainBuilder.build(simulation.getTerrain());
+let terrainGroup = terrainBuilder.build(simulation.getTerrain());
 scene.add(terrainGroup);
 
 // Water (animated, weather-responsive)
@@ -105,6 +87,11 @@ scene.add(fishermanGroup);
 const equipmentGroup = fishermanBuilder.buildEquipment();
 equipmentGroup.position.copy(FM);
 scene.add(equipmentGroup);
+
+// Lantern (placed beside fisherman, activated at night)
+const { group: lanternGroup, light: lanternLight } = fishermanBuilder.buildLantern();
+lanternGroup.position.set(FM.x + 1.2, FM.y + 0, FM.z - 0.5);
+scene.add(lanternGroup);
 
 // Fish (created from simulation agents)
 const fishBuilder = new FishBuilder();
@@ -130,11 +117,34 @@ function rebuildFish(): void {
   fishMeshes.length = 0;
 
   const agents = simulation.getAgents();
-  // Limit to 300 meshes for performance
-  const subset = agents.filter(a => a.isActive).slice(0, 300);
+  const active = agents.filter(a => a.isActive && getSpecies(a.speciesId)?.mobile);
+
+  // Group by species, then sample proportionally (max 400 total)
+  const MAX_MESHES = 400;
+  const bySpecies = new Map<string, FishAgent[]>();
+  for (const a of active) {
+    const arr = bySpecies.get(a.speciesId) ?? [];
+    arr.push(a);
+    bySpecies.set(a.speciesId, arr);
+  }
+
+  // Each species gets at least 2 representatives, rest distributed proportionally
+  const speciesCount = bySpecies.size;
+  const minPerSpecies = Math.min(2, Math.floor(MAX_MESHES / speciesCount));
+  let remaining = MAX_MESHES - minPerSpecies * speciesCount;
+  const subset: FishAgent[] = [];
+
+  for (const [, agents] of bySpecies) {
+    // Shuffle then take min + proportional share
+    const shuffled = agents.sort(() => Math.random() - 0.5);
+    const proportional = Math.floor((agents.length / active.length) * remaining);
+    const take = Math.min(shuffled.length, minPerSpecies + proportional);
+    subset.push(...shuffled.slice(0, take));
+  }
+
   for (const agent of subset) {
     const species = getSpecies(agent.speciesId);
-    if (!species || !species.mobile) continue;
+    if (!species) continue;
     const color = FISH_PALETTE[agent.speciesId] ?? 0x6688AA;
     const size = 0.8 + (species.speed / 10) * 1.2;
     const mesh = fishBuilder.createFish(color, size);
@@ -156,6 +166,26 @@ const weatherFX = new WeatherFX(scene);
 // =============================================================================
 
 const hudOverlay = new HUDOverlay(wrapper);
+hudOverlay.setSpeedChangeCallback((speed) => {
+  simulation.setSpeed(speed);
+});
+
+/** Switch to a different fishing location — rebuilds terrain, fish, etc. */
+function switchLocation(locationId: string): void {
+  simulation.setLocation(locationId);
+  // Rebuild terrain mesh
+  scene.remove(terrainGroup);
+  terrainGroup = terrainBuilder.build(simulation.getTerrain());
+  scene.add(terrainGroup);
+  // Rebuild fish
+  rebuildFish();
+}
+
+hudOverlay.setLocationChangeCallback((id) => {
+  switchLocation(id);
+  hudOverlay.setActiveLocation(id);
+});
+hudOverlay.setActiveLocation(simulation.getLocation().id);
 const compassOverlay = new CompassOverlay(wrapper);
 
 // =============================================================================
@@ -165,6 +195,9 @@ const compassOverlay = new CompassOverlay(wrapper);
 let viewMode: ViewMode = 'normal';
 let lastTime = performance.now();
 let tickAccumulator = 0;
+let legendFrameCounter = 0;
+const LANTERN_LEVELS = [0, 1.0, 2.5, 5.0]; // off, low, medium, high
+let lanternLevel = 0; // index into LANTERN_LEVELS
 
 // =============================================================================
 // Date picker initialization
@@ -209,8 +242,12 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
     case 'r':
     case 'R':
       camera.position.set(FM.x + 8, FM.y + 8, FM.z + 15);
-      updateDynamicTarget();
+      controls.target.set(FM.x - 5, FM.y - 2, FM.z);
       controls.update();
+      break;
+    case 'l':
+    case 'L':
+      lanternLevel = (lanternLevel + 1) % LANTERN_LEVELS.length;
       break;
   }
 });
@@ -252,7 +289,9 @@ function gameLoop(nowMs: number): void {
   const hour = simTime.hour + simTime.minute / 60;
 
   // --- Update 3D systems ---
-  skySystem.update(hour, weather.weatherClass, weather.windSpeed);
+  const simDate = new Date(simTime.timestamp);
+  const loc = simulation.getLocation();
+  skySystem.update(simDate, hour, weather.weatherClass, weather.windSpeed, simTime.moonPhase, loc.lat, loc.lng);
   weatherFX.update(dtSec, weather.weatherClass, weather.windSpeed, weather.waveHeight);
   waterSystem.update(nowMs / 1000, weather.windSpeed, weather.waveHeight, weather.weatherClass);
 
@@ -262,6 +301,17 @@ function gameLoop(nowMs: number): void {
   } else {
     waterSystem.setOpacity(0.32);
   }
+
+  // Lantern: L key cycles brightness (off → low → medium → high)
+  const lanternTarget = LANTERN_LEVELS[lanternLevel];
+  lanternLight.intensity += (lanternTarget - lanternLight.intensity) * 0.1;
+  // Lantern glass glow matches intensity
+  const glowOpacity = lanternLevel > 0 ? 0.4 + (lanternLevel / 3) * 0.5 : 0.1;
+  lanternGroup.traverse((child) => {
+    if (child instanceof THREE.Mesh && (child.material as THREE.MeshBasicMaterial).color?.getHex?.() === 0xffaa33) {
+      (child.material as THREE.MeshBasicMaterial).opacity = glowOpacity;
+    }
+  });
 
   // Bobber animation
   bobber.position.y = -1.8 + Math.sin(nowMs * 0.002) * 0.15;
@@ -279,6 +329,7 @@ function gameLoop(nowMs: number): void {
     const gx = Math.min(terrain.width - 1, Math.max(0, Math.floor(a.position.x)));
     const gy = Math.min(terrain.height - 1, Math.max(0, Math.floor(a.position.y)));
     const floorDepth = terrain.getDepth(gx, gy);
+    if (floorDepth >= 0) { f.mesh.visible = false; continue; }
     const wy = Math.max(floorDepth + 0.5, Math.min(-0.3, a.position.z));
     f.mesh.position.set(wx, wy, wz);
     // Face movement direction
@@ -287,8 +338,7 @@ function gameLoop(nowMs: number): void {
     }
   }
 
-  // --- Dynamic camera target (fisherman pushed to edge based on angle + zoom) ---
-  updateDynamicTarget();
+  // --- Camera update ---
   controls.update();
 
   // --- Render ---
@@ -306,6 +356,30 @@ function gameLoop(nowMs: number): void {
 
   // --- Update compass ---
   compassOverlay.update(camera);
+
+  // --- Update species legend (every ~60 frames for performance) ---
+  legendFrameCounter++;
+  if (legendFrameCounter >= 60) {
+    legendFrameCounter = 0;
+    const counts = new Map<string, number>();
+    for (const f of fishMeshes) {
+      if (!f.mesh.visible) continue;
+      const sid = f.agent.speciesId;
+      counts.set(sid, (counts.get(sid) ?? 0) + 1);
+    }
+    const legendEntries: LegendEntry[] = [];
+    for (const [sid, count] of counts) {
+      const sp = getSpecies(sid);
+      if (!sp) continue;
+      legendEntries.push({
+        color: FISH_PALETTE[sid] ?? 0x6688AA,
+        nameKo: sp.nameKo,
+        count,
+      });
+    }
+    legendEntries.sort((a, b) => b.count - a.count);
+    hudOverlay.updateLegend(legendEntries, viewMode);
+  }
 
   requestAnimationFrame(gameLoop);
 }

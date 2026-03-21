@@ -1,4 +1,3 @@
-import { createGeojeTerrain } from '../data/geoje-terrain';
 import { TidalSystem } from './tidal';
 import { WeatherSystem } from './weather';
 import { EcologySystem } from './ecology';
@@ -7,6 +6,7 @@ import { AgentSystem } from './fish';
 import { createSimTime } from './lunar';
 import { getMobileSpecies } from '../data/fish-species';
 import { TerrainGrid } from './terrain';
+import { getLocation, DEFAULT_LOCATION_ID, type FishingLocation } from '../data/locations';
 import {
   FishAgent,
   SimTime,
@@ -36,24 +36,26 @@ export class Simulation {
   private velocityX: Float32Array;
   private velocityY: Float32Array;
 
-  constructor(initialDate?: Date) {
+  private location: FishingLocation;
+
+  constructor(initialDate?: Date, locationId?: string) {
     const startDate = initialDate ?? new Date();
-    // Start at the actual current time (not forced 06:00)
     this.currentTime = startDate.getTime();
     this.speed = 1;
     this.paused = false;
 
-    // Build terrain
-    this.terrain = createGeojeTerrain();
+    // Build terrain from location
+    this.location = getLocation(locationId ?? DEFAULT_LOCATION_ID)!;
+    this.terrain = this.location.createTerrain();
 
     // Subsystems
     this.tidalSystem = new TidalSystem();
     this.weatherSystem = new WeatherSystem({
       pressure: 1015,
-      temperature: 22,
+      temperature: this.location.surfaceTemp,
       windSpeed: 3,
-      surfaceTemp: 22,
-      bottomTemp: 17,
+      surfaceTemp: this.location.surfaceTemp,
+      bottomTemp: this.location.bottomTemp,
     });
     this.ecologySystem = new EcologySystem(
       this.terrain,
@@ -175,6 +177,32 @@ export class Simulation {
 
   getTerrain(): TerrainGrid {
     return this.terrain;
+  }
+
+  getLocation(): FishingLocation {
+    return this.location;
+  }
+
+  /** Switch to a different fishing location. Rebuilds terrain and respawns fish. */
+  setLocation(locationId: string): void {
+    const loc = getLocation(locationId);
+    if (!loc) return;
+    this.location = loc;
+    this.terrain = loc.createTerrain();
+    this.ecologySystem = new EcologySystem(
+      this.terrain,
+      PLANKTON_GRID_WIDTH,
+      PLANKTON_GRID_HEIGHT,
+    );
+    this.weatherSystem = new WeatherSystem({
+      pressure: 1015,
+      temperature: loc.surfaceTemp,
+      windSpeed: 3,
+      surfaceTemp: loc.surfaceTemp,
+      bottomTemp: loc.bottomTemp,
+    });
+    const d = new Date(this.currentTime);
+    this.spawnForMonth(d.getMonth() + 1);
   }
 
   setPaused(p: boolean): void {

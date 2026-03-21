@@ -1,12 +1,17 @@
 import * as THREE from 'three';
+import {
+  getSunPosition,
+  getMoonPosition,
+  DEFAULT_LAT,
+  DEFAULT_LNG,
+  type CelestialPosition,
+} from '../core/astronomy';
 
 /**
- * SkySystem — Sun, clouds, and day/night cycle for the 3D renderer.
+ * SkySystem — Sun, moon, stars, clouds, and day/night cycle.
  *
- * Sun arc: rises east (-z) at 06:00, peaks at 12:00 (y=50), sets west (+z) at 18:00.
- * Clouds: 8 groups of 2-4 box blobs that drift and wrap around edges.
- * Sky color: night -> dawn -> day -> dusk -> night cycle.
- * Weather-responsive: cloudy/rainy/storm alter cloud density, opacity, and sky brightness.
+ * Sun/moon positions are calculated from real astronomical formulas
+ * based on date/time and geographic coordinates (default: Geoje-do).
  */
 
 // Sky color palette (hex)
@@ -15,10 +20,8 @@ const COLOR_DAWN = 0x553322;
 const COLOR_DAY = 0x4488cc;
 const COLOR_DUSK = 0x553322;
 
-// Sun arc parameters
-const SUN_RADIUS = 50;
-const SUN_RISE_HOUR = 6;
-const SUN_SET_HOUR = 18;
+// Celestial sphere radius (world units)
+const SKY_RADIUS = 80;
 
 // Cloud parameters
 const NUM_CLOUD_GROUPS = 8;
@@ -50,6 +53,14 @@ export class SkySystem {
   private sunGlowMesh: THREE.Mesh;
   private sunLight: THREE.DirectionalLight;
   private ambientLight: THREE.AmbientLight;
+
+  // Moon
+  private moonMesh: THREE.Mesh;
+  private moonGlowMesh: THREE.Mesh;
+  private moonLight: THREE.DirectionalLight;
+
+  // Stars
+  private starField: THREE.Points;
 
   // Clouds
   private cloudGroups: CloudGroup[] = [];
@@ -84,6 +95,42 @@ export class SkySystem {
     this.sunGlowMesh.name = 'sun-glow';
     scene.add(this.sunGlowMesh);
 
+    // --- Moon (same scale as sun: radius 5, placed on sky dome) ---
+    const moonGeom = new THREE.SphereGeometry(5, 8, 6);
+    const moonMat = new THREE.MeshBasicMaterial({
+      color: 0xffffee,
+      fog: false,
+    });
+    this.moonMesh = new THREE.Mesh(moonGeom, moonMat);
+    this.moonMesh.name = 'moon';
+    this.moonMesh.visible = false;
+    scene.add(this.moonMesh);
+
+    // Moon glow (larger halo around moon)
+    const moonGlowGeom = new THREE.SphereGeometry(12, 10, 6);
+    const moonGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xaabbdd,
+      transparent: true,
+      opacity: 0.2,
+      fog: false,
+      depthWrite: false,
+    });
+    this.moonGlowMesh = new THREE.Mesh(moonGlowGeom, moonGlowMat);
+    this.moonGlowMesh.name = 'moon-glow';
+    this.moonGlowMesh.visible = false;
+    scene.add(this.moonGlowMesh);
+
+    // Moon light (soft blue-white)
+    this.moonLight = new THREE.DirectionalLight(0x6688bb, 0);
+    this.moonLight.name = 'moon-light';
+    scene.add(this.moonLight);
+
+    // --- Stars ---
+    this.starField = this.createStarField();
+    this.starField.name = 'stars';
+    this.starField.visible = false;
+    scene.add(this.starField);
+
     // --- Lights ---
     this.sunLight = new THREE.DirectionalLight(0xffffff, 1.0);
     this.sunLight.name = 'sun-light';
@@ -105,9 +152,21 @@ export class SkySystem {
   // Public API
   // ---------------------------------------------------------------------------
 
-  update(hour: number, weatherClass: string, windSpeed: number): void {
-    this.updateSun(hour);
-    this.updateLighting(hour, weatherClass);
+  update(
+    date: Date,
+    hour: number,
+    weatherClass: string,
+    windSpeed: number,
+    moonPhase: number,
+    lat = DEFAULT_LAT,
+    lng = DEFAULT_LNG,
+  ): void {
+    const sunPos = getSunPosition(date, lat, lng);
+    const moonPos = getMoonPosition(date, moonPhase, lat, lng);
+    this.updateSun(hour, sunPos);
+    this.updateMoon(moonPhase, moonPos);
+    this.updateStars(hour);
+    this.updateLighting(hour, weatherClass, moonPhase);
     this.updateSkyColor(hour, weatherClass);
     this.updateClouds(hour, weatherClass, windSpeed);
   }
@@ -116,73 +175,173 @@ export class SkySystem {
     return this.computeSkyColor(hour);
   }
 
-  getSunIntensity(hour: number): number {
-    const elevation = this.computeSunElevation(hour);
-    if (elevation <= 0) return 0;
-    return Math.min(1.0, elevation * 1.5);
+  getSunIntensity(_hour: number): number {
+    return Math.min(1.0, this.lastSunAltNorm * 1.5);
   }
 
   getAmbientIntensity(hour: number): number {
-    if (hour < 5 || hour >= 20) return 0.15;
-    if (hour < 7) return 0.15 + ((hour - 5) / 2) * 0.25;
+    if (hour < 5 || hour >= 20) return 0.25;
+    if (hour < 7) return 0.25 + ((hour - 5) / 2) * 0.15;
     if (hour < 17) return 0.4;
-    if (hour < 20) return 0.4 - ((hour - 17) / 3) * 0.25;
-    return 0.15;
+    if (hour < 20) return 0.4 - ((hour - 17) / 3) * 0.15;
+    return 0.25;
+  }
+
+  // Track last sun altitude for lighting calculations
+  private lastSunAltNorm = 0;
+
+  // ---------------------------------------------------------------------------
+  // Celestial position → 3D world coordinate
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Convert altitude/azimuth to world position on sky dome.
+   * Azimuth: 0=North(-Z), PI/2=East(+X), PI=South(+Z), 3PI/2=West(-X)
+   */
+  private celestialToWorld(pos: CelestialPosition, radius: number): THREE.Vector3 {
+    const alt = pos.altitude;
+    const az = pos.azimuth;
+
+    // Horizontal distance from center
+    const hDist = Math.cos(alt) * radius;
+
+    // Map azimuth to world: 0=N(-Z), PI/2=E(+X)
+    const x = Math.sin(az) * hDist;
+    const z = -Math.cos(az) * hDist;
+    const y = Math.sin(alt) * radius;
+
+    return new THREE.Vector3(x, y, z);
   }
 
   // ---------------------------------------------------------------------------
-  // Sun position and arc
+  // Sun (astronomy-based)
   // ---------------------------------------------------------------------------
 
-  private updateSun(hour: number): void {
-    const pos = this.computeSunPosition(hour);
-    this.sunMesh.position.copy(pos);
-    this.sunGlowMesh.position.copy(pos);
-    this.sunLight.position.copy(pos);
+  private updateSun(_hour: number, sunPos: CelestialPosition): void {
+    const visible = sunPos.altitude > -0.05; // slightly below horizon still glows
+    const worldPos = this.celestialToWorld(sunPos, SKY_RADIUS);
 
-    // Sun visibility: only visible between rise and set
-    const visible = hour >= SUN_RISE_HOUR && hour <= SUN_SET_HOUR;
+    this.sunMesh.position.copy(worldPos);
+    this.sunGlowMesh.position.copy(worldPos);
+    this.sunLight.position.copy(worldPos);
+
     this.sunMesh.visible = visible;
     this.sunGlowMesh.visible = visible;
 
-    // Sun color: orange near horizon, yellow otherwise
-    const elevation = this.computeSunElevation(hour);
-    const sunColor = elevation < 0.3 ? 0xff8844 : 0xffee88;
+    // Normalized altitude (0-1) for lighting
+    const altNorm = Math.max(0, sunPos.altitude / (Math.PI / 2));
+    this.lastSunAltNorm = altNorm;
+
+    // Sun color: orange near horizon, yellow high
+    const sunColor = altNorm < 0.2 ? 0xff8844 : 0xffee88;
     (this.sunMesh.material as THREE.MeshBasicMaterial).color.setHex(sunColor);
 
-    // Glow opacity: stronger when sun is low
     const glowMat = this.sunGlowMesh.material as THREE.MeshBasicMaterial;
-    glowMat.color.setHex(elevation < 0.3 ? 0xff6633 : 0xffdd66);
-    glowMat.opacity = visible ? (elevation < 0.3 ? 0.4 : 0.25) : 0;
+    glowMat.color.setHex(altNorm < 0.2 ? 0xff6633 : 0xffdd66);
+    glowMat.opacity = visible ? (altNorm < 0.2 ? 0.4 : 0.25) : 0;
   }
 
-  private computeSunPosition(hour: number): THREE.Vector3 {
-    // Sun arc: rises from -z (east) at 06:00, peaks y=50 at 12:00, sets +z (west) at 18:00
-    const progress = (hour - SUN_RISE_HOUR) / (SUN_SET_HOUR - SUN_RISE_HOUR); // 0 at 6, 1 at 18
-    const clampedProgress = Math.max(0, Math.min(1, progress));
+  // ---------------------------------------------------------------------------
+  // Moon (astronomy-based)
+  // ---------------------------------------------------------------------------
 
-    // Angle along the arc: 0 -> PI (east to west)
-    const arcAngle = clampedProgress * Math.PI;
+  private updateMoon(moonPhase: number, moonPos: CelestialPosition): void {
+    const illumination = Math.sin(moonPhase * Math.PI);
+    const visible = moonPos.altitude > -0.05 && illumination > 0.05;
 
-    const x = 0; // sun travels in the z-y plane
-    const y = Math.sin(arcAngle) * SUN_RADIUS; // peaks at 50 at noon
-    const z = -Math.cos(arcAngle) * SUN_RADIUS; // -z (east) to +z (west)
+    this.moonMesh.visible = visible;
+    this.moonGlowMesh.visible = visible;
 
-    return new THREE.Vector3(x, Math.max(-10, y), z);
+    if (visible) {
+      const worldPos = this.celestialToWorld(moonPos, SKY_RADIUS);
+      this.moonMesh.position.copy(worldPos);
+      this.moonGlowMesh.position.copy(worldPos);
+      this.moonLight.position.copy(worldPos);
+
+      const scale = 0.7 + illumination * 0.3;
+      this.moonMesh.scale.setScalar(scale);
+
+      const moonColor = illumination > 0.7 ? 0xffffdd : 0xddddcc;
+      (this.moonMesh.material as THREE.MeshBasicMaterial).color.setHex(moonColor);
+
+      const glowMat = this.moonGlowMesh.material as THREE.MeshBasicMaterial;
+      glowMat.opacity = illumination * 0.2;
+
+      this.moonLight.intensity = illumination * 0.3;
+    } else {
+      this.moonLight.intensity = 0;
+    }
   }
 
-  private computeSunElevation(hour: number): number {
-    // Returns 0-1 normalized elevation (0=horizon, 1=zenith)
-    const progress = (hour - SUN_RISE_HOUR) / (SUN_SET_HOUR - SUN_RISE_HOUR);
-    if (progress < 0 || progress > 1) return 0;
-    return Math.sin(progress * Math.PI);
+  // ---------------------------------------------------------------------------
+  // Stars
+  // ---------------------------------------------------------------------------
+
+  private createStarField(): THREE.Points {
+    const STAR_COUNT = 200;
+    const STAR_RADIUS = 120;
+    const positions = new Float32Array(STAR_COUNT * 3);
+    const sizes = new Float32Array(STAR_COUNT);
+
+    for (let i = 0; i < STAR_COUNT; i++) {
+      // Random position on upper hemisphere
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.random() * Math.PI * 0.45; // upper 45% of sky
+      const r = STAR_RADIUS;
+
+      positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      positions[i * 3 + 1] = r * Math.cos(phi); // always positive (above)
+      positions[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+
+      sizes[i] = 0.3 + Math.random() * 0.7; // varying brightness
+    }
+
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geom.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+
+    const mat = new THREE.PointsMaterial({
+      color: 0xffffff,
+      size: 1.5,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.9,
+      fog: false,
+      depthWrite: false,
+    });
+
+    return new THREE.Points(geom, mat);
+  }
+
+  private updateStars(hour: number): void {
+    // Stars visible during dark hours (20:00 - 05:00)
+    const isDark = hour >= 20 || hour < 5;
+    const isTwilight = (hour >= 18 && hour < 20) || (hour >= 5 && hour < 7);
+
+    this.starField.visible = isDark || isTwilight;
+
+    if (this.starField.visible) {
+      const mat = this.starField.material as THREE.PointsMaterial;
+      if (isDark) {
+        mat.opacity = 0.8;
+      } else {
+        // Fade during twilight
+        const fade = hour >= 18
+          ? (hour - 18) / 2  // evening: fade in
+          : 1 - (hour - 5) / 2; // morning: fade out
+        mat.opacity = Math.max(0, Math.min(0.8, fade * 0.8));
+      }
+
+      // Slow rotation for subtle twinkling effect
+      this.starField.rotation.y += 0.0001;
+    }
   }
 
   // ---------------------------------------------------------------------------
   // Lighting
   // ---------------------------------------------------------------------------
 
-  private updateLighting(hour: number, weatherClass: string): void {
+  private updateLighting(hour: number, weatherClass: string, moonPhase = 0): void {
     const sunIntensity = this.getSunIntensity(hour);
     const ambientIntensity = this.getAmbientIntensity(hour);
 
@@ -196,19 +355,26 @@ export class SkySystem {
     }
 
     this.sunLight.intensity = sunIntensity * weatherDim;
-    this.ambientLight.intensity = ambientIntensity * weatherDim;
+
+    // At night, moonlight adds to ambient (brighter on full moon)
+    const isNight = hour >= 18 || hour < 6;
+    const moonIllumination = Math.sin(moonPhase * Math.PI);
+    const moonAmbientBoost = isNight ? moonIllumination * 0.1 : 0;
+    this.ambientLight.intensity = (ambientIntensity + moonAmbientBoost) * weatherDim;
 
     // Sun light color: warm at low elevation, white at peak
-    const elevation = this.computeSunElevation(hour);
+    const elevation = this.lastSunAltNorm;
     if (elevation < 0.3 && elevation > 0) {
       this.sunLight.color.setHex(0xffaa66);
     } else {
       this.sunLight.color.setHex(0xffffff);
     }
 
-    // Ambient color: blue-ish at night, warm during day
+    // Ambient color: blue-ish at night (moonlit tint when bright), warm during day
     if (hour < 5 || hour >= 20) {
-      this.ambientLight.color.setHex(0x202040);
+      // Moonlit nights get a subtle blue tint instead of pure dark
+      const nightColor = moonIllumination > 0.5 ? 0x253050 : 0x202040;
+      this.ambientLight.color.setHex(nightColor);
     } else if (hour < 7 || hour >= 17) {
       this.ambientLight.color.setHex(0x604040);
     } else {
@@ -356,7 +522,7 @@ export class SkySystem {
     }
 
     // Drift increment based on wind (very slow, natural pace)
-    const driftIncrement = windSpeed * 0.001;
+    const driftIncrement = windSpeed * 0.00005;
     this.accumulatedDrift += driftIncrement;
 
     for (const group of this.cloudGroups) {

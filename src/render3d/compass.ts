@@ -62,9 +62,10 @@ export class CompassOverlay {
     // Draw compass directions rotated by yaw
     // In our world: camera yaw=0 means facing north (-Z),
     // positive yaw = rotating left (counter-clockwise from above)
+    // Canvas rotation is clockwise, so we use +yaw to match.
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate(-yaw); // rotate the compass opposite to camera yaw
+    ctx.rotate(yaw);
 
     // N arrow (red, pointing up = north)
     this.drawArrow(ctx, 0, -COMPASS_RADIUS + 2, '#ff4444', 'N');

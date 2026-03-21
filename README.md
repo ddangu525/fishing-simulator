@@ -1,158 +1,174 @@
-# Rock Fishing Environment Simulator
+# 갯바위 환경 시뮬레이터
 
-**Browser-based ocean environment simulator** built with TypeScript + HTML5 Canvas.
+**브라우저 기반 바다 환경 시뮬레이터** — TypeScript + Three.js 3D 렌더링.
 
-Simulates realistic ocean conditions near a rocky fishing spot (Geoje Island, South Korea) — tidal currents via **Lattice Boltzmann Method (LBM)**, marine ecology (seaweed, plankton, 23 species), weather, and tidal systems.
+한국 남해안 갯바위 낚시 포인트의 해양 환경을 시뮬레이션합니다. 해류(LBM), 해양 생태계(23종), 날씨, 조석, **실제 천문 데이터 기반 천체 운동**을 구현합니다.
 
-This is **not a game** — it's a pure environment simulator where you observe how ocean currents, marine life, and weather interact naturally.
-
----
-
-## Screenshots
-
-### Normal Mode
-
-What a fisherman actually sees: sky, sea surface, waves, and observable weather data.
-
-![Normal Mode](docs/screenshots/normal-mode.png)
-
-### Omniscient Mode
-
-Reveals everything hidden beneath the surface: underwater terrain, current vectors, fish positions, plankton density, and seaweed.
-
-![Omniscient Mode](docs/screenshots/omniscient-mode.png)
-
-### Dawn Scene
-
-Time-of-day lighting with dynamic sky gradients, sun position, and cloud movement.
-
-![Dawn](docs/screenshots/daytime.png)
+6개 유명 낚시터를 선택할 수 있으며, 각 위치마다 지형·수온·태양/달 궤적이 다릅니다.
 
 ---
 
-## Features
+## 스크린샷
 
-### Simulation Engine
-- **LBM Fluid Dynamics** (D2Q9) — ocean currents simulated on a 1000x500 grid (10cm resolution) via Web Worker
-- **Tidal System** — harmonic analysis with 5 constituents (M2, S2, K1, O1, N2), realistic water level oscillation
-- **Weather System** — pressure, wind, waves, temperature with natural variation
-- **Lunar Calendar** — solar-to-lunar conversion for tidal phase (multtae) calculation
+### 일반 모드 (낮)
+낚시꾼 시점: 갯바위, 바다, 하늘, 장비, HUD 정보.
 
-### Marine Ecology
-- **23 species** (15 fish + 8 invertebrates) with agent-based behavior
-- **Food chain**: seaweed → plankton → small fish → predators
-- **Plankton advection** driven by LBM velocity field (semi-Lagrangian)
-- **Boids flocking** for schooling fish
-- **Day/night activity** cycles (nocturnal species like rockfish)
+![일반 모드](docs/reports/screenshots/report-normal-afternoon.png)
 
-### Underwater Terrain (Geoje Island)
-- **Submerged reefs** (수중여), channels (골), ledges (턱)
-- Sand/rock zones affecting fish habitat preferences
-- Intertidal zone dynamics with water level changes
+### 투시 모드 (Omniscient)
+수면 아래 물고기 위치, 해저 지형, 종별 범례 표시.
 
-### Rendering
-- **Pixel art** style with 4px grid
-- **Dynamic sky**: dawn/day/dusk/night gradients, sun/moon, clouds
-- **Animated waves** with foam and wind response
-- **HUD**: weather panel, tide chart, speed controls
-- **Two view modes**: Normal (observable only) vs Omniscient (full simulation data)
-- **Adjustable camera** angle (30-60 degrees)
+![투시 모드](docs/reports/screenshots/report-omniscient-mode.png)
+
+### 야간 (보름달 + 랜턴)
+음력 위상에 따른 달, 별, 낚시꾼 랜턴 효과.
+
+![야간](docs/reports/screenshots/report-full-moon-v2.png)
+
+### 저녁 노을
+실제 천문 계산 기반 태양 위치와 색상 변화.
+
+![저녁](docs/reports/screenshots/report-evening-sky.png)
 
 ---
 
-## Getting Started
+## 주요 기능
+
+### 시뮬레이션 엔진
+- **LBM 유체 역학** (D2Q9) — 1000×500 그리드 (10cm 해상도), Web Worker
+- **조석 시스템** — 5개 조화 성분 (M2, S2, K1, O1, N2), 수위 변동
+- **날씨 시스템** — 기압, 풍향/풍속, 파고, 수온
+- **음력 달력** — 양력→음력 변환, 물때(사리/조금) 계산
+
+### 천문 시스템
+- **실제 태양 위치** — 태양 적위 + 시간각 공식으로 고도/방위각 계산
+- **달 위치** — 음력 위상 기반 궤적, 보름달 ambient boost
+- **위도/경도 반영** — 낚시터별 천체 궤적 자동 조정
+- **별** — 200개, 야간 자동 표시, 느린 회전
+
+### 해양 생태계
+- **23종** (물고기 15종 + 무척추동물 8종) 에이전트 기반 행동
+- **먹이 사슬**: 해조류 → 플랑크톤 → 소형어 → 포식자
+- **Boids 군집** — 분리, 정렬, 응집 + 지형 은신
+- **주야간 활동** 사이클 (야행성 종: 볼락, 우럭 등)
+
+### 낚시터 (6곳)
+
+| 위치 | 좌표 | 특징 |
+|------|------|------|
+| 거제도 갯바위 | 34.88°N, 128.62°E | 암초+수로, 감성돔 명당 (기본) |
+| 제주도 서귀포 | 33.25°N, 126.57°E | 화산 급경사, 벵에돔·돌돔 |
+| 통영 사량도 | 34.85°N, 128.43°E | 섬 사이 수로, 빠른 조류 |
+| 포항 호미곶 | 36.08°N, 129.57°E | 사질/암반 혼합, 광어·우럭 |
+| 여수 금오도 | 34.50°N, 127.73°E | 리아스 해안, 참돔·농어 |
+| 울릉도 | 37.50°N, 130.87°E | 화산섬 절벽, 초급심 -40m |
+
+### 3D 렌더링
+- **Three.js** WebGL — 마인크래프트 스타일 flat shading
+- **복셀 낚시꾼** + 장비 (파라솔, 쿨러, 태클박스, 뜰채, 낚싯대)
+- **동적 하늘** — 주야간 전환, 구름, 태양/달/별
+- **낚시꾼 랜턴** — L키 밝기 조절 (4단계), 수면/지형 반사
+- **해저 지형** — 깊이별 색상 (갈색→초록→파랑→남색)
+- **투시 모드** — 물고기 가시화 + 종별 범례
+
+---
+
+## 시작하기
 
 ```bash
-# Install dependencies
+# 의존성 설치
 npm install
 
-# Run development server
+# 개발 서버 실행
 npm run dev
 
-# Run tests
+# 테스트
 npm test
 
-# Build for production
+# 빌드
 npm run build
 ```
 
-Open `http://localhost:5173` in your browser.
+`http://localhost:3006` 에서 접속.
 
 ---
 
-## Controls
+## 조작법
 
-| Key | Action |
-|-----|--------|
-| `Tab` | Toggle Normal / Omniscient mode |
-| `1` / `2` / `3` | Speed: x0.1 / x1 / x10 |
-| `Space` | Pause / Resume |
-| `Q` / `E` or Mouse Wheel | Camera angle (30-60 degrees) |
+| 키 | 동작 |
+|----|------|
+| `1` / `2` / `3` / `4` | 속도: ×0.1 / ×1 / ×10 / ×100 |
+| `Space` | 일시정지 / 재개 |
+| `Tab` | 일반 / 투시 모드 전환 |
+| `L` | 랜턴 밝기 조절 (끄기→약→중→강) |
+| `R` | 카메라 초기 위치 리셋 |
+| 마우스 드래그 | 카메라 회전 |
+| 우클릭 드래그 | 카메라 이동 (pan) |
+| 스크롤 | 줌 인/아웃 |
+| 상단 바 | 낚시터 선택 |
+| 상단 피커 | 날짜/시간 변경 |
 
 ---
 
-## Architecture
+## 아키텍처
 
 ```
 src/
-├── core/               # Simulation engine (frame-independent)
-│   ├── terrain.ts          # Underwater terrain grid
-│   ├── ocean.ts            # LBM ocean current (main thread API)
-│   ├── tidal.ts            # Tidal harmonic analysis
-│   ├── weather.ts          # Weather system
-│   ├── lunar.ts            # Solar-to-lunar calendar
-│   ├── ecology.ts          # Seaweed + plankton system
-│   ├── fish.ts             # Agent system (fish + invertebrates)
-│   ├── spatial-hash.ts     # Spatial indexing for agent queries
-│   ├── depth-profile.ts    # 2D LBM → 3D velocity profile
-│   └── simulation.ts       # Orchestrator
-├── render/             # Pixel art renderers
-│   ├── camera.ts           # Trapezoid projection
-│   ├── sky.ts              # Sky / clouds / sun / moon
-│   ├── sea-surface.ts      # Waves / foam
-│   ├── rock.ts             # Rock terrain
-│   ├── fisherman.ts        # Fisherman sprite
-│   ├── underwater.ts       # Omniscient overlay
-│   ├── hud.ts              # HUD panels
-│   └── renderer.ts         # Render pipeline
-├── worker/             # Web Worker
-│   ├── lbm-kernel.ts       # D2Q9 LBM core
-│   └── ocean-worker.ts     # Worker wrapper
-└── data/               # Static data
-    ├── geoje-terrain.ts    # Geoje Island terrain
-    └── fish-species.ts     # 23 species parameters
+├── core/                  # 시뮬레이션 엔진
+│   ├── terrain.ts            # 해저 지형 그리드
+│   ├── astronomy.ts          # 태양/달 위치 계산 (위도/경도 기반)
+│   ├── ocean.ts              # LBM 해류 (메인 스레드 API)
+│   ├── tidal.ts              # 조석 조화 분석
+│   ├── weather.ts            # 날씨 시스템
+│   ├── lunar.ts              # 양력→음력 변환
+│   ├── ecology.ts            # 해조류 + 플랑크톤
+│   ├── fish.ts               # 에이전트 시스템 (물고기 + 무척추동물)
+│   ├── spatial-hash.ts       # 공간 인덱싱
+│   └── simulation.ts         # 오케스트레이터
+├── render3d/              # Three.js 3D 렌더러
+│   ├── renderer3d.ts         # 씬/카메라 설정
+│   ├── terrain-builder.ts    # 지형 메시 생성
+│   ├── water-system.ts       # 수면 애니메이션
+│   ├── sky-system.ts         # 하늘/태양/달/별/구름
+│   ├── weather-fx.ts         # 비/번개 파티클
+│   ├── fish-builder.ts       # 물고기 메시 (LatheGeometry)
+│   ├── fisherman-builder.ts  # 복셀 낚시꾼 + 장비 + 랜턴
+│   ├── hud-overlay.ts        # HUD + 위치 선택 + 속도 + 범례
+│   └── compass.ts            # 나침반
+├── data/                  # 정적 데이터
+│   ├── locations.ts          # 6개 낚시터 정의
+│   ├── geoje-terrain.ts      # 거제도 지형 (레거시)
+│   └── fish-species.ts       # 23종 파라미터
+├── worker/                # Web Worker
+│   ├── lbm-kernel.ts         # D2Q9 LBM 코어
+│   └── ocean-worker.ts       # 워커 래퍼
+└── main.ts                # 진입점 + 게임 루프
 ```
-
-### Key Technical Decisions
-
-- **LBM D2Q9 + Depth Profile**: 2D fluid sim with vertical velocity correction — achieves 3D-like behavior without 3D computational cost
-- **Web Worker + Backpressure**: LBM runs off main thread; accuracy prioritized over real-time (never skips physics steps)
-- **Unified Agent System**: Fish and invertebrates share the same behavior model with species-specific parameters
 
 ---
 
-## Tech Stack
+## 기술 스택
 
 | | |
 |---|---|
-| Language | TypeScript (strict) |
-| Build | Vite |
-| Rendering | HTML5 Canvas 2D |
-| Compute | Web Worker (LBM) |
-| Testing | Vitest (65 tests) |
+| 언어 | TypeScript (strict) |
+| 빌드 | Vite |
+| 3D 렌더링 | Three.js (WebGL) |
+| 유체 시뮬레이션 | Web Worker (LBM D2Q9) |
+| 테스트 | Vitest (71개) |
 
 ---
 
-## Species List
+## 생물 목록
 
-### Fish (15)
+### 물고기 (15종)
 감성돔, 참돔, 볼락, 우럭, 농어, 벵에돔, 돌돔, 숭어, 학꽁치, 고등어, 전갱이, 쥐노래미, 망상어, 까칠복, 넙치
 
-### Invertebrates (8)
+### 무척추동물 (8종)
 무늬오징어, 문어, 꽃게, 성게, 따개비, 홍합, 소라, 불가사리
 
 ---
 
-## License
+## 라이선스
 
 MIT

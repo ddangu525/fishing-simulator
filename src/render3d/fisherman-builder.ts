@@ -7,9 +7,6 @@ import * as THREE from 'three';
  * MeshLambertMaterial { flatShading: true }.
  */
 export class FishermanBuilder {
-  /** Rock surface height -- equipment Y positions are offset by this. */
-  private readonly rockY = 3;
-
   // -- Colour palette (matches 2D fisherman renderer) ---------------------
   private static readonly C_BOOTS   = 0x1a1410;
   private static readonly C_PANTS   = 0x3a5028;
@@ -118,6 +115,52 @@ export class FishermanBuilder {
   }
 
   /**
+   * Build a lantern that sits beside the fisherman.
+   * Returns the lantern group and its PointLight for runtime on/off control.
+   */
+  buildLantern(): { group: THREE.Group; light: THREE.PointLight } {
+    const group = new THREE.Group();
+
+    // Lantern body (small dark box with yellow glass)
+    const frameMat = this._mat(0x444444);
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.3, 0.5, 0.3),
+      frameMat,
+    );
+    frame.position.set(0, 0.25, 0);
+    group.add(frame);
+
+    // Glass (emissive yellow-orange)
+    const glassMat = new THREE.MeshBasicMaterial({
+      color: 0xffaa33,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const glass = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.35, 0.22),
+      glassMat,
+    );
+    glass.position.set(0, 0.25, 0);
+    group.add(glass);
+
+    // Handle (small arc on top)
+    const handleMat = this._mat(0x666666);
+    const handle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.04, 0.15, 0.04),
+      handleMat,
+    );
+    handle.position.set(0, 0.58, 0);
+    group.add(handle);
+
+    // Point light (warm orange glow, reaches nearby water/terrain)
+    const light = new THREE.PointLight(0xffaa44, 0, 25, 1.2);
+    light.position.set(0, 0.4, 0);
+    group.add(light);
+
+    return { group, light };
+  }
+
+  /**
    * Build the fishing equipment that surrounds the fisherman on the rock.
    *
    * Positions are relative to the fisherman's origin (FM).  Y values are
@@ -125,7 +168,7 @@ export class FishermanBuilder {
    */
   buildEquipment(): THREE.Group {
     const group = new THREE.Group();
-    const ry = this.rockY;
+    const ry = 0; // group is positioned at FM which already has the correct Y
 
     // -- Parasol ----------------------------------------------------------
     this._buildParasol(group, 3, ry, -2);

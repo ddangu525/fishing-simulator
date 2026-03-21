@@ -192,6 +192,33 @@ export class AgentSystem {
       agent.position.z += depthWander;
       agent.position.z = Math.max(-species.depthMax, Math.min(-species.depthMin, agent.position.z));
 
+      // Terrain depth check: push fish away from land (depth >= 0)
+      {
+        const ix2 = Math.min(W - 1, Math.max(0, Math.floor(agent.position.x)));
+        const iy2 = Math.min(H - 1, Math.max(0, Math.floor(agent.position.y)));
+        const terrainDepth = this.terrain.getDepth(ix2, iy2);
+        if (terrainDepth >= 0) {
+          // On land — find direction toward deeper water and push back
+          let pushX = 0;
+          let pushY = 0;
+          const sampleDist = 3;
+          for (const [sdx, sdy] of [[sampleDist, 0], [-sampleDist, 0], [0, sampleDist], [0, -sampleDist]]) {
+            const sx = Math.min(W - 1, Math.max(0, Math.floor(agent.position.x + sdx)));
+            const sy = Math.min(H - 1, Math.max(0, Math.floor(agent.position.y + sdy)));
+            const d = this.terrain.getDepth(sx, sy);
+            if (d < 0) { // underwater
+              pushX += sdx;
+              pushY += sdy;
+            }
+          }
+          const pushLen = Math.sqrt(pushX * pushX + pushY * pushY) + 1e-6;
+          agent.position.x += (pushX / pushLen) * 2;
+          agent.position.y += (pushY / pushLen) * 2;
+          agent.velocity.x = (pushX / pushLen) * species.speed * 0.5;
+          agent.velocity.y = (pushY / pushLen) * species.speed * 0.5;
+        }
+      }
+
       // Boundary bounce (clamp and reflect)
       if (agent.position.x < 0) {
         agent.position.x = 0;
