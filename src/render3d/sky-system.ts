@@ -305,6 +305,17 @@ export class SkySystem {
    * - Draw dark ellipse on one side (shadow)
    * - Ellipse width varies with phase (0=full cover, 0.5=zero width)
    */
+  /**
+   * Draw moon phase pixel-by-pixel on canvas.
+   *
+   * For each pixel in the moon disk, determine if it's lit or dark
+   * based on the phase angle. Simple and correct.
+   *
+   * Phase 0 = new moon (all dark)
+   * Phase 0.25 = first quarter (right half lit)
+   * Phase 0.5 = full moon (all lit)
+   * Phase 0.75 = last quarter (left half lit)
+   */
   private drawMoonPhase(phase: number): void {
     const ctx = this.moonCtx;
     const size = 64;
@@ -312,67 +323,58 @@ export class SkySystem {
     const cy = size / 2;
     const r = size / 2 - 2;
 
-    // Clear
     ctx.clearRect(0, 0, size, size);
 
-    // Draw bright moon disk
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = '#eeeedd';
-    ctx.fill();
+    // Terminator position: cos(phase * 2PI) gives x-scale of the terminator ellipse
+    // +1 at new moon (phase=0), 0 at quarter, -1 at full
+    const terminator = Math.cos(phase * 2 * Math.PI);
 
-    // Add subtle surface texture (craters)
-    ctx.fillStyle = 'rgba(180,180,170,0.3)';
-    ctx.beginPath(); ctx.arc(cx - 5, cy - 8, 4, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx + 8, cy + 3, 3, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx - 3, cy + 10, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(cx + 4, cy - 4, 2, 0, Math.PI * 2); ctx.fill();
+    const imageData = ctx.createImageData(size, size);
+    const data = imageData.data;
 
-    // Draw shadow using terminator line
-    // phase 0 = new (all dark), 0.25 = first quarter (right half lit),
-    // 0.5 = full (all lit), 0.75 = last quarter (left half lit), 1 = new again
-    const isWaxing = phase <= 0.5;
-    // terminatorX: how far the terminator is from center
-    // 0 = at center (half moon), ±r = at edge (new/full)
-    let terminatorX: number;
-    if (isWaxing) {
-      // phase 0→0.5: terminator goes from +r (fully dark) to -r (fully lit)
-      terminatorX = r * Math.cos(phase * Math.PI * 2); // +r at 0, 0 at 0.25, -r at 0.5
-    } else {
-      // phase 0.5→1: terminator goes from -r (fully lit) to +r (fully dark)
-      terminatorX = r * Math.cos(phase * Math.PI * 2);
+    for (let py = 0; py < size; py++) {
+      for (let px = 0; px < size; px++) {
+        const dx = px - cx;
+        const dy = py - cy;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+
+        if (dist > r) continue; // outside moon disk
+
+        // Normalize x position to [-1, 1] on the moon face
+        const nx = dx / r;
+
+        // Determine if this pixel is lit
+        // The terminator is an ellipse: its x-width varies with phase
+        // For waxing (0→0.5): left side is dark, right side lights up
+        // For waning (0.5→1): right side goes dark, left stays lit
+        let isLit: boolean;
+        if (phase <= 0.5) {
+          // Waxing: pixel is lit if it's to the RIGHT of the terminator
+          isLit = nx > terminator;
+        } else {
+          // Waning: pixel is lit if it's to the LEFT of the terminator
+          isLit = nx < terminator;
+        }
+
+        const idx = (py * size + px) * 4;
+        if (isLit) {
+          // Moon surface: warm white with subtle variation
+          const craterNoise = Math.sin(px * 1.5) * Math.cos(py * 1.3) * 15;
+          data[idx] = 230 + craterNoise;     // R
+          data[idx + 1] = 228 + craterNoise; // G
+          data[idx + 2] = 210 + craterNoise; // B
+          data[idx + 3] = 255;               // A
+        } else {
+          // Dark side
+          data[idx] = 5;
+          data[idx + 1] = 5;
+          data[idx + 2] = 15;
+          data[idx + 3] = 255;
+        }
+      }
     }
 
-    // Shadow: draw the dark portion
-    ctx.save();
-    // Clip to moon circle
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.clip();
-
-    ctx.fillStyle = '#050510';
-
-    if (isWaxing) {
-      // Shadow on the LEFT side
-      // Draw rectangle from left edge to terminator, shaped by ellipse
-      ctx.beginPath();
-      // Left half: always dark for waxing
-      ctx.ellipse(cx + terminatorX, cy, Math.abs(terminatorX > 0 ? r : terminatorX), r, 0, -Math.PI / 2, Math.PI / 2, terminatorX > 0);
-      ctx.lineTo(cx - r, cy + r);
-      ctx.lineTo(cx - r, cy - r);
-      ctx.closePath();
-      ctx.fill();
-    } else {
-      // Shadow on the RIGHT side
-      ctx.beginPath();
-      ctx.ellipse(cx + terminatorX, cy, Math.abs(terminatorX < 0 ? r : terminatorX), r, 0, -Math.PI / 2, Math.PI / 2, terminatorX < 0);
-      ctx.lineTo(cx + r, cy + r);
-      ctx.lineTo(cx + r, cy - r);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    ctx.restore();
+    ctx.putImageData(imageData, 0, 0);
   }
 
   // ---------------------------------------------------------------------------
