@@ -57,6 +57,7 @@ export class AgentSystem {
     vx: Float32Array,
     vy: Float32Array,
     _plankton: unknown,
+    weatherClass: string = 'clear',
   ): void {
     // Rebuild spatial hash
     this.spatialHash.clear();
@@ -81,10 +82,40 @@ export class AgentSystem {
       // Nocturnal species active at night, diurnal species active during day
       agent.isActive = species.nocturnal ? isNight : !isNight;
 
+      // Weather behavior modifiers
+      // Storm/Typhoon: fish dive deep and hide — mostly inactive
+      // Rainy: carnivores more active (murky water advantage)
+      // Cloudy: all fish slightly more active (less light = less cautious)
+      let weatherSpeedMul = 1.0;
+      let weatherDepthPush = 0; // negative = push deeper
+      if (weatherClass === 'typhoon') {
+        agent.isActive = false; // all fish hide during typhoon
+        weatherDepthPush = -5;
+      } else if (weatherClass === 'storm') {
+        // Most fish hide, but some large predators stay active
+        if (species.speed < 7) agent.isActive = false;
+        weatherSpeedMul = 0.5;
+        weatherDepthPush = -3;
+      } else if (weatherClass === 'rainy') {
+        // Carnivores get a boost (murky water = hunting advantage)
+        if (species.foodType === 'carnivore') weatherSpeedMul = 1.4;
+        weatherDepthPush = -1;
+      } else if (weatherClass === 'cloudy') {
+        // All fish slightly more active
+        weatherSpeedMul = 1.2;
+      }
+
       if (!agent.isActive) {
-        // Inactive: slow drift, not completely frozen
+        // Inactive: slow drift, push deeper
         agent.velocity.x *= 0.92;
         agent.velocity.y *= 0.92;
+        // Push toward deeper water during storms
+        if (weatherDepthPush < 0) {
+          agent.position.z = Math.max(
+            -species.depthMax,
+            agent.position.z + weatherDepthPush * dt * 0.5,
+          );
+        }
       } else {
         // Active: Boids behavior + wander + current
 
@@ -140,8 +171,9 @@ export class AgentSystem {
 
         // Random wander — grid is 1000 cells = 100m, so cells/sec needs to be significant
         // speed 5 → wander ±25 cells/sec² (after * dt = ±2.5 cells/sec velocity change)
-        steerX += (Math.random() - 0.5) * species.speed * 10;
-        steerY += (Math.random() - 0.5) * species.speed * 8;
+        // Weather multiplier: cloudy=1.2x, rainy carnivore=1.4x, storm=0.5x
+        steerX += (Math.random() - 0.5) * species.speed * 10 * weatherSpeedMul;
+        steerY += (Math.random() - 0.5) * species.speed * 8 * weatherSpeedMul;
 
         // Terrain attraction: steer toward preferred terrain (reefs/rocky areas)
         // Sample terrain at 4 cardinal directions and steer toward shallower spots

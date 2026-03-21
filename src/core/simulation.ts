@@ -119,7 +119,7 @@ export class Simulation {
       this.velocityY,
     );
 
-    // Update agents
+    // Update agents (pass weather class for behavior changes)
     this.agentSystem.update(
       dtSec,
       weatherState.surfaceTemp,
@@ -127,6 +127,7 @@ export class Simulation {
       this.velocityX,
       this.velocityY,
       this.ecologySystem.getPlanktonGrid(),
+      weatherState.weatherClass,
     );
 
     // Suppress unused variable warnings
