@@ -23,6 +23,7 @@ import { CatchLog } from './core/catch-log';
 import { Encyclopedia } from './ui/encyclopedia';
 import { SessionStats } from './core/session-stats';
 import { FishingVisuals } from './render3d/fishing-visuals';
+import { EcologyOverlay } from './render3d/ecology-overlay';
 
 // =============================================================================
 // DOM Setup
@@ -94,6 +95,9 @@ const waterSystem = new WaterSystem(scene);
 
 // Surface activity (splashes from near-surface fish)
 const surfaceActivity = new SurfaceActivity(scene);
+
+// Ecology overlay (seaweed + plankton visualization in omniscient mode)
+const ecologyOverlay = new EcologyOverlay(scene);
 
 // Fisherman + equipment
 const fishermanBuilder = new FishermanBuilder();
@@ -548,6 +552,13 @@ function gameLoop(nowMs: number): void {
 
     // Compute strategy forecasts
     strategyForecasts = strategy.analyze(simTime, weather, tidal, simulation.getLocation().id);
+
+    // Update ecology overlay (seaweed + plankton)
+    ecologyOverlay.setVisible(viewMode === 'omniscient');
+    if (viewMode === 'omniscient') {
+      ecologyOverlay.updateSeaweed((x, y) => simulation.getSeaweedDensity(x, y));
+      ecologyOverlay.updatePlankton(simulation.getPlanktonGrid(), tidal.waterLevel);
+    }
   }
 
   // --- Update strategy HUD ---

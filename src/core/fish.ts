@@ -56,8 +56,11 @@ export class AgentSystem {
     hour: number,
     vx: Float32Array,
     vy: Float32Array,
-    _plankton: unknown,
+    plankton: Float32Array | null,
     weatherClass: string = 'clear',
+    seaweedDensityFn: ((x: number, y: number) => number) | null = null,
+    planktonW = 250,
+    planktonH = 125,
   ): void {
     // Rebuild spatial hash
     this.spatialHash.clear();
@@ -249,6 +252,41 @@ export class AgentSystem {
           if (shallowest > -10) { // reef nearby (shallower than 10m)
             steerX += bestDx * 0.003;
             steerY += bestDy * 0.003;
+          }
+        }
+
+        // Food attraction: herbivores → seaweed, filter feeders → plankton
+        if (seaweedDensityFn && (species.foodType === 'herbivore' || species.foodType === 'omnivore')) {
+          // Sample 4 directions for seaweed density, steer toward highest
+          const sampleD = species.sensingRadius * 2;
+          let bestFoodX = 0, bestFoodY = 0, bestDensity = 0;
+          for (const [fdx, fdy] of [[sampleD, 0], [-sampleD, 0], [0, sampleD], [0, -sampleD]]) {
+            const sx = agent.position.x + fdx;
+            const sy = agent.position.y + fdy;
+            const d = seaweedDensityFn(sx, sy);
+            if (d > bestDensity) { bestDensity = d; bestFoodX = fdx; bestFoodY = fdy; }
+          }
+          if (bestDensity > 0.1) {
+            steerX += bestFoodX * 0.005;
+            steerY += bestFoodY * 0.005;
+          }
+        }
+
+        if (plankton && species.foodType === 'filter_feeder') {
+          // Steer toward high plankton areas
+          const px = Math.floor((agent.position.x / W) * planktonW);
+          const py = Math.floor((agent.position.y / H) * planktonH);
+          const sampleD = 3;
+          let bestPX = 0, bestPY = 0, bestPVal = 0;
+          for (const [fdx, fdy] of [[sampleD, 0], [-sampleD, 0], [0, sampleD], [0, -sampleD]]) {
+            const sx = Math.max(0, Math.min(planktonW - 1, px + fdx));
+            const sy = Math.max(0, Math.min(planktonH - 1, py + fdy));
+            const pv = plankton[sy * planktonW + sx];
+            if (pv > bestPVal) { bestPVal = pv; bestPX = fdx; bestPY = fdy; }
+          }
+          if (bestPVal > 0.05) {
+            steerX += bestPX * 2;
+            steerY += bestPY * 2;
           }
         }
 

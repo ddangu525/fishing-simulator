@@ -119,7 +119,7 @@ export class Simulation {
       this.velocityY,
     );
 
-    // Update agents (pass weather class for behavior changes)
+    // Update agents (pass weather, ecology data for realistic behavior)
     this.agentSystem.update(
       dtSec,
       weatherState.surfaceTemp,
@@ -128,6 +128,9 @@ export class Simulation {
       this.velocityY,
       this.ecologySystem.getPlanktonGrid(),
       weatherState.weatherClass,
+      (x: number, y: number) => this.ecologySystem.getSeaweedDensity(x, y),
+      PLANKTON_GRID_WIDTH,
+      PLANKTON_GRID_HEIGHT,
     );
 
     // Suppress unused variable warnings
@@ -179,6 +182,14 @@ export class Simulation {
 
   getPlanktonGrid(): Float32Array {
     return this.ecologySystem.getPlanktonGrid();
+  }
+
+  getSeaweedDensity(x: number, y: number): number {
+    return this.ecologySystem.getSeaweedDensity(x, y);
+  }
+
+  getEcology(): EcologySystem {
+    return this.ecologySystem;
   }
 
   getTerrain(): TerrainGrid {
