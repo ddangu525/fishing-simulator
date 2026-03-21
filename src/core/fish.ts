@@ -83,38 +83,45 @@ export class AgentSystem {
       agent.isActive = species.nocturnal ? isNight : !isNight;
 
       // Weather behavior modifiers
-      // Storm/Typhoon: fish dive deep and hide — mostly inactive
-      // Rainy: carnivores more active (murky water advantage)
-      // Cloudy: all fish slightly more active (less light = less cautious)
       let weatherSpeedMul = 1.0;
-      let weatherDepthPush = 0; // negative = push deeper
+      let weatherDepthPush = 0;
+      let fleeToReef = false; // seek shelter near terrain
       if (weatherClass === 'typhoon') {
-        agent.isActive = false; // all fish hide during typhoon
-        weatherDepthPush = -5;
+        agent.isActive = false;
+        weatherDepthPush = -8;
+        fleeToReef = true;
       } else if (weatherClass === 'storm') {
-        // Most fish hide, but some large predators stay active
-        if (species.speed < 7) agent.isActive = false;
-        weatherSpeedMul = 0.5;
-        weatherDepthPush = -3;
+        // All fish become less active, seek shelter
+        agent.isActive = agent.isActive && species.foodType === 'carnivore' && species.speed >= 7;
+        weatherSpeedMul = agent.isActive ? 0.6 : 0;
+        weatherDepthPush = -5;
+        fleeToReef = true;
       } else if (weatherClass === 'rainy') {
-        // Carnivores get a boost (murky water = hunting advantage)
-        if (species.foodType === 'carnivore') weatherSpeedMul = 1.4;
-        weatherDepthPush = -1;
+        if (species.foodType === 'carnivore') weatherSpeedMul = 1.5;
+        else weatherSpeedMul = 0.8;
+        weatherDepthPush = -2;
       } else if (weatherClass === 'cloudy') {
-        // All fish slightly more active
         weatherSpeedMul = 1.2;
       }
 
       if (!agent.isActive) {
-        // Inactive: slow drift, push deeper
-        agent.velocity.x *= 0.92;
-        agent.velocity.y *= 0.92;
-        // Push toward deeper water during storms
+        // Inactive: slow drift + push deep + seek reef shelter
+        agent.velocity.x *= 0.85;
+        agent.velocity.y *= 0.85;
         if (weatherDepthPush < 0) {
           agent.position.z = Math.max(
             -species.depthMax,
-            agent.position.z + weatherDepthPush * dt * 0.5,
+            agent.position.z + weatherDepthPush * dt,
           );
+        }
+        // Flee toward reef/rocky areas during storms
+        if (fleeToReef) {
+          const ix = Math.min(W - 1, Math.max(0, Math.floor(agent.position.x)));
+          const iy = Math.min(H - 1, Math.max(0, Math.floor(agent.position.y)));
+          // Move toward higher x (closer to rock shore)
+          if (this.terrain.getDepth(ix, iy) < -3) {
+            agent.velocity.x += 2.0 * dt;
+          }
         }
       } else {
         // Active: Boids behavior + wander + current
@@ -154,6 +161,51 @@ export class AgentSystem {
           neighborCount++;
         }
 
+        // --- Predator-prey interactions with OTHER species ---
+        let predatorChaseX = 0;
+        let predatorChaseY = 0;
+        let preyFleeX = 0;
+        let preyFleeY = 0;
+
+        if (species.foodType === 'carnivore') {
+          // Carnivores chase smaller/slower nearby fish
+          for (const nid of neighborIds) {
+            if (nid === agent.id) continue;
+            const prey = agentById.get(nid);
+            if (!prey || !prey.isActive) continue;
+            const preySpecies = this.speciesMap.get(prey.id);
+            if (!preySpecies || preySpecies.id === species.id) continue;
+            // Only chase smaller/slower species
+            if (preySpecies.speed >= species.speed) continue;
+            const dx = prey.position.x - agent.position.x;
+            const dy = prey.position.y - agent.position.y;
+            const dist = Math.sqrt(dx * dx + dy * dy) + 1e-6;
+            if (dist < species.sensingRadius * 2) {
+              predatorChaseX += (dx / dist) * 3;
+              predatorChaseY += (dy / dist) * 3;
+              break; // chase one prey at a time
+            }
+          }
+        } else {
+          // Non-carnivores flee from nearby carnivores
+          for (const nid of neighborIds) {
+            if (nid === agent.id) continue;
+            const predator = agentById.get(nid);
+            if (!predator || !predator.isActive) continue;
+            const predSpecies = this.speciesMap.get(predator.id);
+            if (!predSpecies || predSpecies.foodType !== 'carnivore') continue;
+            if (predSpecies.speed <= species.speed) continue; // can outrun
+            const dx = predator.position.x - agent.position.x;
+            const dy = predator.position.y - agent.position.y;
+            const dist = Math.sqrt(dx * dx + dy * dy) + 1e-6;
+            if (dist < species.sensingRadius * 1.5) {
+              // Flee in opposite direction
+              preyFleeX -= (dx / dist) * 5;
+              preyFleeY -= (dy / dist) * 5;
+            }
+          }
+        }
+
         let steerX = 0;
         let steerY = 0;
 
@@ -168,6 +220,10 @@ export class AgentSystem {
           steerX += separationX * 0.1;
           steerY += separationY * 0.1;
         }
+
+        // Apply predator-prey steering
+        steerX += predatorChaseX + preyFleeX;
+        steerY += predatorChaseY + preyFleeY;
 
         // Random wander — grid is 1000 cells = 100m, so cells/sec needs to be significant
         // speed 5 → wander ±25 cells/sec² (after * dt = ±2.5 cells/sec velocity change)
