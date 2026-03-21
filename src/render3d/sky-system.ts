@@ -14,11 +14,15 @@ import {
  * based on date/time and geographic coordinates (default: Geoje-do).
  */
 
-// Sky color palette (hex)
-const COLOR_NIGHT = 0x0a1020;
-const COLOR_DAWN = 0x553322;
-const COLOR_DAY = 0x4488cc;
-const COLOR_DUSK = 0x553322;
+// Sky color palette (hex) — realistic gradient from night to day
+const COLOR_NIGHT = 0x080e1a;       // deep navy
+const COLOR_DAWN_EARLY = 0x2a2040;  // purple-blue predawn
+const COLOR_DAWN = 0xcc6633;        // warm orange sunrise
+const COLOR_MORNING = 0x6699cc;     // soft morning blue
+const COLOR_DAY = 0x5599dd;         // bright clear sky
+const COLOR_DUSK = 0xdd7733;        // warm orange sunset
+const COLOR_DUSK_LATE = 0x553355;   // purple-pink twilight
+const COLOR_NIGHT_EARLY = 0x1a1830; // deep blue early night
 
 // Celestial sphere radius (world units)
 const SKY_RADIUS = 80;
@@ -348,45 +352,49 @@ export class SkySystem {
     const sunUp = sunAlt > 0;
 
     // --- Sun directional light ---
-    // Base intensity scales with altitude: 3.0 at zenith, 1.0 at horizon
-    const baseSunIntensity = sunUp ? 1.0 + sunAlt * 2.0 : 0;
+    // Strong direct sunlight: 4.0 at zenith, 1.5 at horizon
+    const baseSunIntensity = sunUp ? 1.5 + sunAlt * 2.5 : 0;
 
     // Weather dimming — clouds block direct sunlight
     let weatherDim = 1.0;
     switch (weatherClass) {
-      case 'cloudy':  weatherDim = 0.65; break;
-      case 'rainy':   weatherDim = 0.4;  break;
-      case 'storm':   weatherDim = 0.2;  break;
-      case 'typhoon': weatherDim = 0.1;  break;
+      case 'cloudy':  weatherDim = 0.6; break;
+      case 'rainy':   weatherDim = 0.35; break;
+      case 'storm':   weatherDim = 0.15; break;
+      case 'typhoon': weatherDim = 0.08; break;
     }
 
     this.sunLight.intensity = baseSunIntensity * weatherDim;
 
-    // Sun color: warm orange at low angles, bright white at peak
-    if (sunAlt < 0.25 && sunUp) {
-      this.sunLight.color.setHex(0xffaa55);
+    // Sun color: rich warm tones at low angles for sunset/sunrise effect
+    if (sunAlt < 0.1 && sunUp) {
+      this.sunLight.color.setHex(0xff6622); // deep orange-red at horizon
+    } else if (sunAlt < 0.25 && sunUp) {
+      this.sunLight.color.setHex(0xff9944); // warm orange
     } else if (sunAlt < 0.5 && sunUp) {
-      this.sunLight.color.setHex(0xffd899);
+      this.sunLight.color.setHex(0xffeebb); // warm yellow-white
     } else {
-      this.sunLight.color.setHex(0xffffff);
+      this.sunLight.color.setHex(0xffffff); // pure white at peak
     }
 
     // --- Ambient light ---
-    // Ambient represents skylight (scattered light from entire sky dome)
-    // Clouds INCREASE ambient slightly (diffuse scattering) while reducing direct sun
+    // Clouds INCREASE ambient slightly (diffuse scattering)
     const cloudAmbientBoost = weatherClass === 'cloudy' ? 0.15
       : weatherClass === 'rainy' ? 0.1 : 0;
 
+    // Smooth ambient transition: night → twilight → day
     let ambientBase: number;
     if (!sunUp) {
-      // Night: low ambient
       ambientBase = 0.35;
-    } else if (sunAlt < 0.2) {
-      // Twilight: medium
-      ambientBase = 0.5 + sunAlt * 2.0;
+    } else if (sunAlt < 0.1) {
+      // Golden hour / twilight: warm but still visible
+      ambientBase = 0.5 + sunAlt * 5.0; // 0.5 → 1.0
+    } else if (sunAlt < 0.3) {
+      // Morning/evening: bright
+      ambientBase = 1.0;
     } else {
-      // Daytime: bright, barely changes with sun angle
-      ambientBase = 0.9;
+      // Full daytime: maximum brightness
+      ambientBase = 1.1;
     }
 
     const isNight = !sunUp;
@@ -395,14 +403,19 @@ export class SkySystem {
 
     this.ambientLight.intensity = (ambientBase + cloudAmbientBoost + moonBoost) * Math.max(0.3, weatherDim);
 
-    // Ambient color: cool blue night, warm twilight, neutral bright day
+    // Ambient color: smooth transition matching sky
     if (isNight) {
       const nightColor = moonIllumination > 0.5 ? 0x354565 : 0x252840;
       this.ambientLight.color.setHex(nightColor);
-    } else if (sunAlt < 0.2) {
-      this.ambientLight.color.setHex(0xa08060); // warm golden twilight
+    } else if (sunAlt < 0.1) {
+      // Golden hour: rich warm amber
+      this.ambientLight.color.setHex(0xcc8855);
+    } else if (sunAlt < 0.25) {
+      // Early morning / late afternoon: warm
+      this.ambientLight.color.setHex(0xb0a088);
     } else {
-      this.ambientLight.color.setHex(0xa0b0c0); // bright neutral daylight
+      // Daytime: bright neutral with slight blue sky tint
+      this.ambientLight.color.setHex(0xb0c0d0);
     }
   }
 
@@ -411,31 +424,22 @@ export class SkySystem {
   // ---------------------------------------------------------------------------
 
   private computeSkyColor(hour: number): number {
-    // Smooth transitions between phases
-    if (hour < 5 || hour >= 20) {
-      // Night
-      return COLOR_NIGHT;
-    }
-    if (hour < 7) {
-      // Dawn blend: night -> dawn -> day
-      const t = (hour - 5) / 2;
-      if (t < 0.5) {
-        return lerpColor(COLOR_NIGHT, COLOR_DAWN, t * 2);
-      }
-      return lerpColor(COLOR_DAWN, COLOR_DAY, (t - 0.5) * 2);
-    }
-    if (hour < 17) {
-      // Day
-      return COLOR_DAY;
-    }
-    if (hour < 20) {
-      // Dusk blend: day -> dusk -> night
-      const t = (hour - 17) / 3;
-      if (t < 0.5) {
-        return lerpColor(COLOR_DAY, COLOR_DUSK, t * 2);
-      }
-      return lerpColor(COLOR_DUSK, COLOR_NIGHT, (t - 0.5) * 2);
-    }
+    // Multi-stage sky color with smooth blending
+    // Night (0-4:30) → Predawn (4:30-5:30) → Sunrise (5:30-6:30) →
+    // Morning (6:30-8) → Day (8-16) → Presunset (16-17:30) →
+    // Sunset (17:30-18:30) → Twilight (18:30-19:30) → Night (19:30+)
+
+    if (hour < 4.5)  return COLOR_NIGHT;
+    if (hour < 5.5)  return lerpColor(COLOR_NIGHT, COLOR_DAWN_EARLY, (hour - 4.5));
+    if (hour < 6.5)  return lerpColor(COLOR_DAWN_EARLY, COLOR_DAWN, (hour - 5.5));
+    if (hour < 7.5)  return lerpColor(COLOR_DAWN, COLOR_MORNING, (hour - 6.5));
+    if (hour < 8.5)  return lerpColor(COLOR_MORNING, COLOR_DAY, (hour - 7.5));
+    if (hour < 16)   return COLOR_DAY;
+    if (hour < 17)   return lerpColor(COLOR_DAY, COLOR_MORNING, (hour - 16));
+    if (hour < 18)   return lerpColor(COLOR_MORNING, COLOR_DUSK, (hour - 17));
+    if (hour < 19)   return lerpColor(COLOR_DUSK, COLOR_DUSK_LATE, (hour - 18));
+    if (hour < 20)   return lerpColor(COLOR_DUSK_LATE, COLOR_NIGHT_EARLY, (hour - 19));
+    if (hour < 21)   return lerpColor(COLOR_NIGHT_EARLY, COLOR_NIGHT, (hour - 20));
     return COLOR_NIGHT;
   }
 
