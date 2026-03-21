@@ -345,6 +345,10 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
     case 'E':
       encyclopedia.toggle();
       break;
+    case 'i':
+    case 'I':
+      showStats = !showStats;
+      break;
   }
 });
 

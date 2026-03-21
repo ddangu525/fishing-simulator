@@ -145,13 +145,44 @@ export class FishingVisuals {
       }
 
       case 'caught': {
-        // Fish displayed above water, slight spin
-        const displayY = waterLevel + 1.5 + Math.sin(Date.now() * 0.005) * 0.2;
-        if (this.hookedFishMesh) {
-          this.hookedFishMesh.rotation.y += 0.02;
-        }
-        this.showHookedFish(fmPos.x - 2, displayY, fmPos.z, fishColor, 1.0);
         bobber.visible = false;
+
+        if (timer < 1.5) {
+          // Phase 1: Display fish with spin (trophy moment)
+          const displayY = fmPos.y + 2.0 + Math.sin(Date.now() * 0.005) * 0.2;
+          if (this.hookedFishMesh) {
+            this.hookedFishMesh.rotation.y += 0.03;
+          }
+          this.showHookedFish(fmPos.x - 2, displayY, fmPos.z, fishColor, 1.0);
+        } else {
+          // Phase 2: Fish arcs into the bucket (바스켓)
+          // Bucket is at FM + (0.8, 0, -1.2) relative
+          const bucketX = fmPos.x + 0.8;
+          const bucketY = fmPos.y + 0.5;
+          const bucketZ = fmPos.z - 1.2;
+          const arcT = Math.min(1, (timer - 1.5) / 1.0); // 1 second arc
+
+          const startX = fmPos.x - 2;
+          const startY = fmPos.y + 2.0;
+          const startZ = fmPos.z;
+
+          const px = startX + (bucketX - startX) * arcT;
+          const py = startY + (bucketY - startY) * arcT + Math.sin(arcT * Math.PI) * 1.5; // arc up
+          const pz = startZ + (bucketZ - startZ) * arcT;
+
+          // Shrink as it enters bucket
+          const scale = 1.0 - arcT * 0.7;
+
+          if (arcT >= 1) {
+            this.hideHookedFish(); // gone into bucket
+          } else {
+            this.showHookedFish(px, py, pz, fishColor, scale);
+            if (this.hookedFishMesh) {
+              this.hookedFishMesh.rotation.y += 0.05;
+              this.hookedFishMesh.rotation.x = arcT * Math.PI * 0.5;
+            }
+          }
+        }
         break;
       }
 
