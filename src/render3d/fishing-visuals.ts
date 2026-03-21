@@ -12,15 +12,15 @@ const BOBBER_REST_Y = -1.8;
 
 // Fisherman pose targets (radians)
 const POSE = {
-  idle:     { body: 0,     arm: 0,     rod: 0.3  },
-  casting:  { body: -0.15, arm: -1.2,  rod: -0.3 }, // lean back, arm swings
-  castFwd:  { body: 0.2,   arm: 0.8,   rod: 0.6  }, // forward throw
-  waiting:  { body: 0.05,  arm: 0.1,   rod: 0.35 }, // relaxed lean
-  nibble:   { body: 0.25,  arm: 0.3,   rod: 0.5  }, // alert lean forward
-  fighting: { body: -0.3,  arm: -0.4,  rod: 0.1  }, // lean back pulling
-  reeling:  { body: -0.2,  arm: 0,     rod: 0.2  }, // active reel
-  landing:  { body: 0.1,   arm: 0.6,   rod: 0.8  }, // lifting rod up
-  caught:   { body: 0,     arm: -0.5,  rod: -0.2 }, // celebration — arm up
+  idle:     { body: 0,     arm: 0,     leftArm: 0.1,   rod: 0.3  },
+  casting:  { body: -0.15, arm: -1.2,  leftArm: -0.5,  rod: -0.3 },
+  castFwd:  { body: 0.2,   arm: 0.8,   leftArm: 0.3,   rod: 0.6  },
+  waiting:  { body: 0.05,  arm: 0.1,   leftArm: 0.15,  rod: 0.35 },
+  nibble:   { body: 0.25,  arm: 0.3,   leftArm: 0.3,   rod: 0.5  },
+  fighting: { body: -0.3,  arm: -0.4,  leftArm: -0.3,  rod: 0.1  },
+  reeling:  { body: -0.2,  arm: 0,     leftArm: 0,     rod: 0.2  },
+  landing:  { body: 0.1,   arm: 0.6,   leftArm: 0.4,   rod: 0.8  },
+  caught:   { body: 0,     arm: -0.5,  leftArm: -0.5,  rod: -0.2 },
 };
 
 export class FishingVisuals {
@@ -244,16 +244,19 @@ export class FishingVisuals {
 
       case 'fighting':
         if (fishPulling) {
-          // Fish pulling: fisherman leans back hard, rod tip down
-          target = { body: -0.35 - tension * 0.15, arm: -0.5, rod: 0.05 };
+          // Fish pulling: fisherman leans back hard, both arms brace
+          target = { body: -0.35 - tension * 0.15, arm: -0.5, leftArm: -0.4, rod: 0.05 };
           // Struggle vibration
           parts.bodyPivot.rotation.z = Math.sin(Date.now() * 0.03) * 0.03;
+          // Left arm grips rod firmly
+          parts.leftArmPivot.rotation.z = Math.sin(Date.now() * 0.025) * 0.05;
         } else {
-          // Reeling or resting
+          // Reeling: right arm holds rod, LEFT arm cranks reel
           target = POSE.reeling;
-          // Arm cranking motion when reeling
-          parts.armPivot.rotation.z = Math.sin(Date.now() * 0.015) * 0.15;
           parts.bodyPivot.rotation.z = 0;
+          // Left arm cranking motion (circular reel handle)
+          parts.leftArmPivot.rotation.x = Math.sin(Date.now() * 0.012) * 0.4;
+          parts.leftArmPivot.rotation.z = Math.cos(Date.now() * 0.012) * 0.2;
         }
         // Rod bends under tension
         parts.rod.rotation.z = POSE.idle.rod - tension * 0.5;
@@ -264,21 +267,27 @@ export class FishingVisuals {
         break;
 
       case 'caught':
-        // Celebration: pump fist, look at fish
+        // Celebration: both arms up, pump fists
         target = POSE.caught;
         parts.armPivot.rotation.z = Math.sin(Date.now() * 0.005) * 0.3 - 0.5;
+        parts.leftArmPivot.rotation.z = Math.sin(Date.now() * 0.006 + 1) * 0.3 + 0.5;
         parts.bodyPivot.rotation.z = Math.sin(Date.now() * 0.003) * 0.05;
         break;
 
       case 'escaped':
         // Disappointed slump
-        target = { body: 0.15, arm: 0.3, rod: 0.5 };
+        target = { body: 0.15, arm: 0.3, leftArm: 0.3, rod: 0.5 };
         break;
     }
 
     // Smooth lerp toward target pose
     parts.bodyPivot.rotation.x += (target.body - parts.bodyPivot.rotation.x) * lerpSpeed;
     parts.armPivot.rotation.x += (target.arm - parts.armPivot.rotation.x) * lerpSpeed;
+    // Left arm lerp (skip during fighting/caught — handled above with direct motion)
+    if (state !== 'fighting' && state !== 'caught') {
+      parts.leftArmPivot.rotation.x += (target.leftArm - parts.leftArmPivot.rotation.x) * lerpSpeed;
+      parts.leftArmPivot.rotation.z *= 0.95; // decay any leftover z rotation
+    }
     if (state !== 'fighting') {
       parts.rod.rotation.z += (target.rod - parts.rod.rotation.z) * lerpSpeed;
     }

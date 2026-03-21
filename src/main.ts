@@ -167,7 +167,10 @@ function rebuildFish(): void {
     const species = getSpecies(agent.speciesId);
     if (!species) continue;
     const color = FISH_PALETTE[agent.speciesId] ?? 0x6688AA;
-    const size = 0.8 + (species.speed / 10) * 1.2;
+    const baseSize = 0.8 + (species.speed / 10) * 1.2;
+    // Individual size variation: ±30% using agent ID as seed
+    const sizeVariation = 0.7 + ((agent.id * 7919) % 100) / 100 * 0.6;
+    const size = baseSize * sizeVariation;
     const mesh = fishBuilder.createCreature(agent.speciesId, color, size);
     scene.add(mesh);
     fishMeshes.push({ mesh, agent });
