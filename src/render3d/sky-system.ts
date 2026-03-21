@@ -60,9 +60,12 @@ export class SkySystem {
 
   // Moon
   private moonMesh: THREE.Mesh;
-  private moonShadow: THREE.Mesh; // dark sphere for phase visualization
   private moonGlowMesh: THREE.Mesh;
   private moonLight: THREE.DirectionalLight;
+  private moonCanvas: HTMLCanvasElement;
+  private moonCtx: CanvasRenderingContext2D;
+  private moonTexture: THREE.CanvasTexture;
+  private lastRenderedPhase = -1;
 
   // Stars
   private starField: THREE.Points;
@@ -100,27 +103,24 @@ export class SkySystem {
     this.sunGlowMesh.name = 'sun-glow';
     scene.add(this.sunGlowMesh);
 
-    // --- Moon (same scale as sun: radius 5, placed on sky dome) ---
-    const moonGeom = new THREE.SphereGeometry(5, 8, 6);
+    // --- Moon (canvas texture for phase visualization) ---
+    this.moonCanvas = document.createElement('canvas');
+    this.moonCanvas.width = 64;
+    this.moonCanvas.height = 64;
+    this.moonCtx = this.moonCanvas.getContext('2d')!;
+    this.moonTexture = new THREE.CanvasTexture(this.moonCanvas);
+    this.moonTexture.minFilter = THREE.NearestFilter;
+    this.moonTexture.magFilter = THREE.NearestFilter;
+
+    const moonGeom = new THREE.SphereGeometry(5, 16, 12);
     const moonMat = new THREE.MeshBasicMaterial({
-      color: 0xffffee,
+      map: this.moonTexture,
       fog: false,
     });
     this.moonMesh = new THREE.Mesh(moonGeom, moonMat);
     this.moonMesh.name = 'moon';
     this.moonMesh.visible = false;
     scene.add(this.moonMesh);
-
-    // Moon shadow sphere (same size, dark, offset to show phase)
-    const moonShadowGeom = new THREE.SphereGeometry(5.1, 8, 6);
-    const moonShadowMat = new THREE.MeshBasicMaterial({
-      color: 0x000005,
-      fog: false,
-    });
-    this.moonShadow = new THREE.Mesh(moonShadowGeom, moonShadowMat);
-    this.moonShadow.name = 'moon-shadow';
-    this.moonShadow.visible = false;
-    scene.add(this.moonShadow);
 
     // Moon glow (larger halo around moon)
     const moonGlowGeom = new THREE.SphereGeometry(12, 10, 6);
@@ -268,7 +268,6 @@ export class SkySystem {
     const visible = moonPos.altitude > -0.05 && illumination > 0.02;
 
     this.moonMesh.visible = visible;
-    this.moonShadow.visible = visible && illumination < 0.95; // hide shadow at full moon
     this.moonGlowMesh.visible = visible;
 
     if (visible) {
@@ -277,27 +276,18 @@ export class SkySystem {
       this.moonGlowMesh.position.copy(worldPos);
       this.moonLight.position.copy(worldPos);
 
-      // Moon stays same size (phase shown by shadow, not scale)
       this.moonMesh.scale.setScalar(1);
 
-      const moonColor = illumination > 0.7 ? 0xffffdd : 0xeeeedd;
-      (this.moonMesh.material as THREE.MeshBasicMaterial).color.setHex(moonColor);
+      // Redraw moon phase texture (only when phase changes noticeably)
+      const phaseKey = Math.round(moonPhase * 100);
+      if (phaseKey !== this.lastRenderedPhase) {
+        this.lastRenderedPhase = phaseKey;
+        this.drawMoonPhase(moonPhase);
+        this.moonTexture.needsUpdate = true;
+      }
 
-      // --- Phase visualization: offset shadow sphere ---
-      // Shadow covers the unilluminated portion.
-      // Waxing (0→0.5): shadow on the LEFT (west), lit on RIGHT (east)
-      // Waning (0.5→1): shadow on the RIGHT (east), lit on LEFT (west)
-      const isWaxing = moonPhase < 0.5;
-      // Shadow offset: large at new moon (covers all), zero at full
-      // illumination = sin(phase * PI): 0 at new/old, 1 at full
-      const shadowOffset = (1 - illumination) * 4.5; // 0-4.5 units
-
-      // Direction: perpendicular to camera view, roughly east-west
-      // Offset in world X direction (positive = east)
-      const shadowDir = isWaxing ? 1 : -1; // waxing: shadow covers right, lit on left
-      this.moonShadow.position.copy(worldPos);
-      this.moonShadow.position.x += shadowDir * shadowOffset;
-      this.moonShadow.scale.setScalar(1);
+      // Make moon face the camera
+      this.moonMesh.lookAt(0, this.moonMesh.position.y, 0);
 
       const glowMat = this.moonGlowMesh.material as THREE.MeshBasicMaterial;
       glowMat.opacity = illumination * 0.2;
@@ -305,8 +295,84 @@ export class SkySystem {
       this.moonLight.intensity = illumination * 0.3;
     } else {
       this.moonLight.intensity = 0;
-      this.moonShadow.visible = false;
     }
+  }
+
+  /**
+   * Draw moon phase on canvas texture.
+   * Uses the classic terminator-line approach:
+   * - Draw bright circle (full moon)
+   * - Draw dark ellipse on one side (shadow)
+   * - Ellipse width varies with phase (0=full cover, 0.5=zero width)
+   */
+  private drawMoonPhase(phase: number): void {
+    const ctx = this.moonCtx;
+    const size = 64;
+    const cx = size / 2;
+    const cy = size / 2;
+    const r = size / 2 - 2;
+
+    // Clear
+    ctx.clearRect(0, 0, size, size);
+
+    // Draw bright moon disk
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#eeeedd';
+    ctx.fill();
+
+    // Add subtle surface texture (craters)
+    ctx.fillStyle = 'rgba(180,180,170,0.3)';
+    ctx.beginPath(); ctx.arc(cx - 5, cy - 8, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 8, cy + 3, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx - 3, cy + 10, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 4, cy - 4, 2, 0, Math.PI * 2); ctx.fill();
+
+    // Draw shadow using terminator line
+    // phase 0 = new (all dark), 0.25 = first quarter (right half lit),
+    // 0.5 = full (all lit), 0.75 = last quarter (left half lit), 1 = new again
+    const isWaxing = phase <= 0.5;
+    // terminatorX: how far the terminator is from center
+    // 0 = at center (half moon), ±r = at edge (new/full)
+    let terminatorX: number;
+    if (isWaxing) {
+      // phase 0→0.5: terminator goes from +r (fully dark) to -r (fully lit)
+      terminatorX = r * Math.cos(phase * Math.PI * 2); // +r at 0, 0 at 0.25, -r at 0.5
+    } else {
+      // phase 0.5→1: terminator goes from -r (fully lit) to +r (fully dark)
+      terminatorX = r * Math.cos(phase * Math.PI * 2);
+    }
+
+    // Shadow: draw the dark portion
+    ctx.save();
+    // Clip to moon circle
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
+
+    ctx.fillStyle = '#050510';
+
+    if (isWaxing) {
+      // Shadow on the LEFT side
+      // Draw rectangle from left edge to terminator, shaped by ellipse
+      ctx.beginPath();
+      // Left half: always dark for waxing
+      ctx.ellipse(cx + terminatorX, cy, Math.abs(terminatorX > 0 ? r : terminatorX), r, 0, -Math.PI / 2, Math.PI / 2, terminatorX > 0);
+      ctx.lineTo(cx - r, cy + r);
+      ctx.lineTo(cx - r, cy - r);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // Shadow on the RIGHT side
+      ctx.beginPath();
+      ctx.ellipse(cx + terminatorX, cy, Math.abs(terminatorX < 0 ? r : terminatorX), r, 0, -Math.PI / 2, Math.PI / 2, terminatorX < 0);
+      ctx.lineTo(cx + r, cy + r);
+      ctx.lineTo(cx + r, cy - r);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.restore();
   }
 
   // ---------------------------------------------------------------------------
