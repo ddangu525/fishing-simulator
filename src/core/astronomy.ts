@@ -66,7 +66,9 @@ export function getSunPosition(
   // Time zone offset from longitude (not DST-aware, pure solar)
   const solarNoonOffset = lng / 15; // hours from UTC
   const solarTime = utcHours + solarNoonOffset + eot / 60;
-  const hourAngle = ((solarTime - 12) * 15) * DEG; // 15° per hour
+  // Hour angle: normalize solarTime to [0,24) then compute angle from noon
+  const normalizedSolarTime = ((solarTime % 24) + 24) % 24;
+  const hourAngle = ((normalizedSolarTime - 12) * 15) * DEG; // 15° per hour, [-180°, +180°]
 
   // Altitude
   const sinAlt = Math.sin(latRad) * Math.sin(decl) +
