@@ -96,7 +96,7 @@ const surfaceActivity = new SurfaceActivity(scene);
 
 // Fisherman + equipment
 const fishermanBuilder = new FishermanBuilder();
-const { group: fishermanGroup, bobber } = fishermanBuilder.build();
+const { group: fishermanGroup, bobber, parts: fishermanParts } = fishermanBuilder.build();
 fishermanGroup.position.copy(FM);
 scene.add(fishermanGroup);
 
@@ -460,6 +460,7 @@ function gameLoop(nowMs: number): void {
     hookedFishColor,
     tidal.waterLevel,
     fishingSystem.isFishPulling(),
+    fishermanParts,
   );
 
   // --- Camera update ---

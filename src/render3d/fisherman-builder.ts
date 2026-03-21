@@ -6,6 +6,14 @@ import * as THREE from 'three';
  * All body parts use box geometries (Minecraft-style) with
  * MeshLambertMaterial { flatShading: true }.
  */
+/** References to animatable body parts. */
+export interface FishermanParts {
+  bodyPivot: THREE.Group;   // upper body (waist pivot) — lean forward/back
+  armPivot: THREE.Group;    // right arm + rod — casting/reeling motion
+  rod: THREE.Mesh;          // fishing rod — bends under tension
+  head: THREE.Mesh;         // head — look direction
+}
+
 export class FishermanBuilder {
   // -- Colour palette (matches 2D fisherman renderer) ---------------------
   private static readonly C_BOOTS   = 0x1a1410;
@@ -27,7 +35,14 @@ export class FishermanBuilder {
    *
    * Group origin: y = 0 corresponds to the feet resting on the rock.
    */
-  build(): { group: THREE.Group; bobber: THREE.Mesh } {
+  /** Animatable body parts returned from build(). */
+  static readonly POSE_IDLE = 'idle';
+
+  build(): {
+    group: THREE.Group;
+    bobber: THREE.Mesh;
+    parts: FishermanParts;
+  } {
     const group = new THREE.Group();
 
     // -- Boots (two dark boxes) -------------------------------------------
@@ -52,23 +67,25 @@ export class FishermanBuilder {
       group.add(leg);
     }
 
-    // -- Body (red jacket) ------------------------------------------------
+    // -- Body (red jacket) — pivot point for leaning ----------------------
+    const bodyPivot = new THREE.Group();
+    bodyPivot.position.set(0, 1.5, 0); // pivot at waist
+    group.add(bodyPivot);
+
     const bodyMat = this._mat(FishermanBuilder.C_JACKET);
     const body = new THREE.Mesh(
       new THREE.BoxGeometry(1.2, 1.2, 0.7),
       bodyMat,
     );
-    body.position.set(0, 2.1, 0);
-    group.add(body);
+    body.position.set(0, 0.6, 0); // relative to pivot
 
-    // -- Head (skin-coloured) ---------------------------------------------
+    // -- Head (skin-coloured) — attached to body pivot --------------------
     const headMat = this._mat(FishermanBuilder.C_SKIN);
     const head = new THREE.Mesh(
       new THREE.BoxGeometry(0.7, 0.55, 0.65),
       headMat,
     );
-    head.position.set(0, 3.0, 0);
-    group.add(head);
+    head.position.set(0, 1.5, 0);
 
     // -- Hat (blue bucket hat) --------------------------------------------
     const hatMat = this._mat(FishermanBuilder.C_HAT);
@@ -76,18 +93,33 @@ export class FishermanBuilder {
       new THREE.BoxGeometry(0.9, 0.35, 0.85),
       hatMat,
     );
-    hat.position.set(0, 3.5, 0);
-    group.add(hat);
+    hat.position.set(0, 2.0, 0);
 
-    // -- Fishing rod (thin box, angled) -----------------------------------
+    // -- Right arm (rod arm) — separate pivot for casting/reeling ---------
+    const armPivot = new THREE.Group();
+    armPivot.position.set(-0.3, 1.2, 0); // shoulder relative to body pivot
+    const armMat = this._mat(FishermanBuilder.C_JACKET);
+    const arm = new THREE.Mesh(
+      new THREE.BoxGeometry(0.3, 0.8, 0.3),
+      armMat,
+    );
+    arm.position.set(0, -0.4, 0); // hangs down from shoulder
+    armPivot.add(arm);
+
+    // -- Fishing rod — attached to arm pivot ------------------------------
     const rodMat = this._mat(FishermanBuilder.C_ROD);
     const rod = new THREE.Mesh(
       new THREE.BoxGeometry(4.0, 0.08, 0.08),
       rodMat,
     );
-    rod.position.set(-1.5, 3.8, 0);
-    rod.rotation.z = 0.7;
-    group.add(rod);
+    rod.position.set(-1.2, -0.2, 0);
+    rod.rotation.z = 0.3;
+    armPivot.add(rod);
+
+    bodyPivot.add(body);
+    bodyPivot.add(head);
+    bodyPivot.add(hat);
+    bodyPivot.add(armPivot);
 
     // -- Fishing line (thin transparent Line) -----------------------------
     const lineGeom = new THREE.BufferGeometry().setFromPoints([
@@ -111,7 +143,11 @@ export class FishermanBuilder {
     bobber.position.set(-7, -1.8, 0);
     group.add(bobber);
 
-    return { group, bobber };
+    return {
+      group,
+      bobber,
+      parts: { bodyPivot, armPivot, rod, head },
+    };
   }
 
   /**

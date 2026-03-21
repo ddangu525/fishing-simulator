@@ -1,13 +1,27 @@
 import * as THREE from 'three';
 import type { FishingState } from '../core/fishing';
+import type { FishermanParts } from './fisherman-builder';
 import { FishBuilder } from './fish-builder';
 
 /**
  * FishingVisuals — Animates bobber, fishing line, hooked fish,
- * and rod bending based on fishing state.
+ * and fisherman body based on fishing state.
  */
 
 const BOBBER_REST_Y = -1.8;
+
+// Fisherman pose targets (radians)
+const POSE = {
+  idle:     { body: 0,     arm: 0,     rod: 0.3  },
+  casting:  { body: -0.15, arm: -1.2,  rod: -0.3 }, // lean back, arm swings
+  castFwd:  { body: 0.2,   arm: 0.8,   rod: 0.6  }, // forward throw
+  waiting:  { body: 0.05,  arm: 0.1,   rod: 0.35 }, // relaxed lean
+  nibble:   { body: 0.25,  arm: 0.3,   rod: 0.5  }, // alert lean forward
+  fighting: { body: -0.3,  arm: -0.4,  rod: 0.1  }, // lean back pulling
+  reeling:  { body: -0.2,  arm: 0,     rod: 0.2  }, // active reel
+  landing:  { body: 0.1,   arm: 0.6,   rod: 0.8  }, // lifting rod up
+  caught:   { body: 0,     arm: -0.5,  rod: -0.2 }, // celebration — arm up
+};
 
 export class FishingVisuals {
   private scene: THREE.Scene;
@@ -33,7 +47,11 @@ export class FishingVisuals {
     fishColor: number,
     waterLevel: number,
     fishPulling: boolean,
+    parts?: FishermanParts,
   ): void {
+    // Animate fisherman body
+    if (parts) this.animateFisherman(state, timer, tension, fishPulling, parts);
+
     switch (state) {
       case 'idle':
         this.hideHookedFish();
@@ -142,6 +160,92 @@ export class FishingVisuals {
         bobber.position.y = BOBBER_REST_Y;
         bobber.visible = true;
         break;
+    }
+  }
+
+  /**
+   * Animate fisherman body parts based on fishing state.
+   * Uses smooth interpolation (lerp) for natural-looking transitions.
+   */
+  private animateFisherman(
+    state: FishingState,
+    timer: number,
+    tension: number,
+    fishPulling: boolean,
+    parts: FishermanParts,
+  ): void {
+    let target = POSE.idle;
+    const lerpSpeed = 0.08; // smooth transition speed
+
+    switch (state) {
+      case 'idle':
+        target = POSE.idle;
+        // Gentle breathing sway
+        parts.bodyPivot.rotation.x += Math.sin(Date.now() * 0.001) * 0.001;
+        break;
+
+      case 'casting':
+        // Two-phase: wind-up (0-0.25s) then throw (0.25-0.5s)
+        target = timer < 0.25 ? POSE.casting : POSE.castFwd;
+        break;
+
+      case 'waiting':
+        target = POSE.waiting;
+        // Occasional arm adjustment
+        parts.armPivot.rotation.z += Math.sin(Date.now() * 0.0008) * 0.005;
+        break;
+
+      case 'nibble':
+        target = POSE.nibble;
+        // Quick startled motion — body jerks forward
+        if (timer < 0.3) {
+          parts.bodyPivot.rotation.x = 0.3;
+        }
+        break;
+
+      case 'hooked':
+        target = POSE.fighting;
+        break;
+
+      case 'fighting':
+        if (fishPulling) {
+          // Fish pulling: fisherman leans back hard, rod tip down
+          target = { body: -0.35 - tension * 0.15, arm: -0.5, rod: 0.05 };
+          // Struggle vibration
+          parts.bodyPivot.rotation.z = Math.sin(Date.now() * 0.03) * 0.03;
+        } else {
+          // Reeling or resting
+          target = POSE.reeling;
+          // Arm cranking motion when reeling
+          parts.armPivot.rotation.z = Math.sin(Date.now() * 0.015) * 0.15;
+          parts.bodyPivot.rotation.z = 0;
+        }
+        // Rod bends under tension
+        parts.rod.rotation.z = POSE.idle.rod - tension * 0.5;
+        break;
+
+      case 'landing':
+        target = POSE.landing;
+        break;
+
+      case 'caught':
+        // Celebration: pump fist, look at fish
+        target = POSE.caught;
+        parts.armPivot.rotation.z = Math.sin(Date.now() * 0.005) * 0.3 - 0.5;
+        parts.bodyPivot.rotation.z = Math.sin(Date.now() * 0.003) * 0.05;
+        break;
+
+      case 'escaped':
+        // Disappointed slump
+        target = { body: 0.15, arm: 0.3, rod: 0.5 };
+        break;
+    }
+
+    // Smooth lerp toward target pose
+    parts.bodyPivot.rotation.x += (target.body - parts.bodyPivot.rotation.x) * lerpSpeed;
+    parts.armPivot.rotation.x += (target.arm - parts.armPivot.rotation.x) * lerpSpeed;
+    if (state !== 'fighting') {
+      parts.rod.rotation.z += (target.rod - parts.rod.rotation.z) * lerpSpeed;
     }
   }
 
