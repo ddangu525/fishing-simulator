@@ -439,6 +439,7 @@ export class HUDOverlay {
   }
 
   private deselectTime(): void {
+    if (!this.editingTime) return;
     this.editingTime = false;
     this.activeSegment = -1;
     for (const seg of this.timeSegments) {
@@ -446,6 +447,11 @@ export class HUDOverlay {
       seg.style.color = '#ffee88';
       seg.blur();
     }
+  }
+
+  /** Call from outside (e.g. canvas click) to dismiss time editor. */
+  dismissTimeEditor(): void {
+    this.deselectTime();
   }
 
   isEditingTime(): boolean { return this.editingTime; }

@@ -288,8 +288,11 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
   // Lazy-init AudioContext on first user gesture
   soundSystem.init();
 
-  // Skip game keys while editing time in HUD
-  if (hudOverlay.isEditingTime()) return;
+  // Skip game keys while editing time in HUD (except Escape to dismiss)
+  if (hudOverlay.isEditingTime()) {
+    if (e.key === 'Escape') hudOverlay.dismissTimeEditor();
+    return;
+  }
 
   switch (e.key) {
     case 'Tab':
@@ -365,6 +368,11 @@ document.addEventListener('keyup', (e: KeyboardEvent) => {
   if (e.key === ' ') {
     fishingSystem.setReeling(false);
   }
+});
+
+// Clicking anywhere on canvas dismisses time editor
+canvas.addEventListener('mousedown', () => {
+  hudOverlay.dismissTimeEditor();
 });
 
 // =============================================================================
