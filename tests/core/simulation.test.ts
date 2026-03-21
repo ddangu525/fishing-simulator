@@ -2,14 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { Simulation } from '../../src/core/simulation';
 
 describe('Simulation', () => {
-  it('initializes with current date at 06:00 by default', () => {
+  it('initializes with current date/time by default', () => {
     const sim = new Simulation();
     const time = sim.getTime();
     const now = new Date();
     expect(time.year).toBe(now.getFullYear());
     expect(time.month).toBe(now.getMonth() + 1);
     expect(time.day).toBe(now.getDate());
-    expect(time.hour).toBe(6);
+    expect(time.hour).toBe(now.getHours());
   });
 
   it('accepts a custom initial date', () => {

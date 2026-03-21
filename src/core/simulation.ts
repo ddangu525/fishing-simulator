@@ -38,10 +38,8 @@ export class Simulation {
 
   constructor(initialDate?: Date) {
     const startDate = initialDate ?? new Date();
-    // Start at 06:00 on the given day
-    this.currentTime = new Date(
-      startDate.getFullYear(), startDate.getMonth(), startDate.getDate(), 6,
-    ).getTime();
+    // Start at the actual current time (not forced 06:00)
+    this.currentTime = startDate.getTime();
     this.speed = 1;
     this.paused = false;
 

@@ -45,20 +45,38 @@ const camera = new THREE.PerspectiveCamera(
 
 // Fisherman world position: grid x=73 → world x=23, rock surface y≈3
 const FM = new THREE.Vector3(23, 3, 0);
-// Camera target: slightly in front of fisherman, at sea surface level
-const CAM_TARGET = new THREE.Vector3(FM.x - 12, 0, FM.z);
 
-// Behind fisherman, moderate height — shows fisherman at bottom with sea above
+// Initial camera: behind fisherman looking toward sea
 camera.position.set(FM.x + 8, FM.y + 8, FM.z + 15);
 
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.copy(CAM_TARGET);
+controls.target.set(FM.x - 5, 0, FM.z); // initial target
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.minDistance = 8;
 controls.maxDistance = 120;
 controls.maxPolarAngle = Math.PI * 0.48;
 controls.update();
+
+/**
+ * Dynamic camera target: push the look-at point PAST the fisherman
+ * so the fisherman appears at the screen edge, not center.
+ * - From behind: fisherman at bottom, sea fills top
+ * - From side: fisherman at one edge, sea fills rest
+ * - Zoomed out: fisherman pushed further to edge
+ */
+const _dirVec = new THREE.Vector3();
+function updateDynamicTarget(): void {
+  _dirVec.subVectors(FM, camera.position);
+  _dirVec.y = 0;
+  _dirVec.normalize();
+
+  const dist = camera.position.distanceTo(FM);
+  const lookAhead = Math.max(8, dist * 0.35);
+
+  controls.target.copy(FM).addScaledVector(_dirVec, lookAhead);
+  controls.target.y = Math.max(-3, controls.target.y);
+}
 
 // =============================================================================
 // Simulation
@@ -191,7 +209,7 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
     case 'r':
     case 'R':
       camera.position.set(FM.x + 8, FM.y + 8, FM.z + 15);
-      controls.target.copy(CAM_TARGET);
+      updateDynamicTarget();
       controls.update();
       break;
   }
@@ -249,6 +267,7 @@ function gameLoop(nowMs: number): void {
   bobber.position.y = -1.8 + Math.sin(nowMs * 0.002) * 0.15;
 
   // --- Update fish positions from simulation agents ---
+  const terrain = simulation.getTerrain();
   for (const f of fishMeshes) {
     const a = f.agent;
     if (!a.isActive) { f.mesh.visible = false; continue; }
@@ -256,7 +275,11 @@ function gameLoop(nowMs: number): void {
     // Grid → world coordinates
     const wx = (a.position.x / GRID_WIDTH) * 100 - 50;
     const wz = (a.position.y / GRID_HEIGHT) * 50 - 25;
-    const wy = a.position.z; // already depth (negative)
+    // Clamp depth: fish must stay above terrain surface + 0.5m margin
+    const gx = Math.min(terrain.width - 1, Math.max(0, Math.floor(a.position.x)));
+    const gy = Math.min(terrain.height - 1, Math.max(0, Math.floor(a.position.y)));
+    const floorDepth = terrain.getDepth(gx, gy);
+    const wy = Math.max(floorDepth + 0.5, Math.min(-0.3, a.position.z));
     f.mesh.position.set(wx, wy, wz);
     // Face movement direction
     if (Math.abs(a.velocity.x) > 0.01 || Math.abs(a.velocity.y) > 0.01) {
@@ -264,7 +287,8 @@ function gameLoop(nowMs: number): void {
     }
   }
 
-  // --- Update controls ---
+  // --- Dynamic camera target (fisherman pushed to edge based on angle + zoom) ---
+  updateDynamicTarget();
   controls.update();
 
   // --- Render ---
