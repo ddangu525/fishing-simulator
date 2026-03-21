@@ -42,6 +42,13 @@ export class WeatherSystem {
   update(dt: number): void {
     this.time += dt;
 
+    // If weather is forced, don't change parameters (only update time for temperature cycle)
+    if (this.forcedClass !== null) {
+      const dailyCycle = Math.sin((2 * Math.PI * this.time) / 86400);
+      this.temperature = 22 + 5 * dailyCycle;
+      return;
+    }
+
     // Pressure random walk with mean reversion (Ornstein-Uhlenbeck style)
     const meanPressure = 1013;
     const reversionRate = 0.0001; // per second
@@ -79,6 +86,7 @@ export class WeatherSystem {
    * Priority (highest first): Typhoon -> Storm -> Rainy -> Cloudy -> Clear
    */
   private classifyWeather(): WeatherClass {
+    if (this.forcedClass !== null) return this.forcedClass;
     if (this.pressure < 960 && this.windSpeed > 20) {
       return WeatherClass.Typhoon;
     }
@@ -103,8 +111,11 @@ export class WeatherSystem {
     return 0.0016 * Math.sqrt(5000) * this.windSpeed;
   }
 
-  /** Force weather to a specific class by setting matching parameters. */
+  private forcedClass: WeatherClass | null = null;
+
+  /** Force weather to a specific class. Locks until a different class is forced or cleared. */
   forceWeather(wc: WeatherClass): void {
+    this.forcedClass = wc;
     switch (wc) {
       case WeatherClass.Clear:
         this.pressure = 1020; this.humidity = 0.4; this.windSpeed = 2; break;
