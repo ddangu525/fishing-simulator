@@ -42,7 +42,9 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
   switch (e.key) {
     case 'Tab':
       e.preventDefault();
-      viewMode = viewMode === 'normal' ? 'omniscient' : 'normal';
+      if (viewMode === 'normal') viewMode = 'omniscient';
+      else if (viewMode === 'omniscient') viewMode = 'cross-section';
+      else viewMode = 'normal';
       break;
     case '1':
       simulation.setSpeed(0.1 as SpeedMultiplier);
@@ -52,6 +54,9 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
       break;
     case '3':
       simulation.setSpeed(10 as SpeedMultiplier);
+      break;
+    case '4':
+      simulation.setSpeed(100 as SpeedMultiplier);
       break;
     case ' ':
       e.preventDefault();
@@ -126,6 +131,15 @@ document.addEventListener('mouseup', () => {
 });
 
 canvas.style.cursor = 'grab';
+
+// Date picker
+const datePicker = document.getElementById('date-picker') as HTMLInputElement;
+const now = new Date();
+datePicker.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+datePicker.addEventListener('change', () => {
+  const [y, m, d] = datePicker.value.split('-').map(Number);
+  simulation.setDate(new Date(y, m - 1, d));
+});
 
 // Start
 requestAnimationFrame(gameLoop);

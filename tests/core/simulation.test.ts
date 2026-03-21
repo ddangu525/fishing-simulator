@@ -2,13 +2,22 @@ import { describe, it, expect } from 'vitest';
 import { Simulation } from '../../src/core/simulation';
 
 describe('Simulation', () => {
-  it('initializes with default state (2024-09-15 06:00)', () => {
+  it('initializes with current date at 06:00 by default', () => {
     const sim = new Simulation();
+    const time = sim.getTime();
+    const now = new Date();
+    expect(time.year).toBe(now.getFullYear());
+    expect(time.month).toBe(now.getMonth() + 1);
+    expect(time.day).toBe(now.getDate());
+    expect(time.hour).toBe(6);
+  });
+
+  it('accepts a custom initial date', () => {
+    const sim = new Simulation(new Date(2024, 8, 15));
     const time = sim.getTime();
     expect(time.year).toBe(2024);
     expect(time.month).toBe(9);
     expect(time.day).toBe(15);
-    expect(time.hour).toBe(6);
   });
 
   it('tick advances simulation time', () => {
@@ -28,13 +37,15 @@ describe('Simulation', () => {
   });
 
   it('speed multiplier affects tick size', () => {
-    const sim1 = new Simulation();
-    const sim10 = new Simulation();
+    const baseDate = new Date(2024, 8, 15);
+    const sim1 = new Simulation(baseDate);
+    const sim10 = new Simulation(baseDate);
+    const startTs = new Date(2024, 8, 15, 6).getTime();
     sim10.setSpeed(10);
     sim1.tick(100);
     sim10.tick(100);
-    const dt1 = sim1.getTime().timestamp - new Date(2024, 8, 15, 6).getTime();
-    const dt10 = sim10.getTime().timestamp - new Date(2024, 8, 15, 6).getTime();
+    const dt1 = sim1.getTime().timestamp - startTs;
+    const dt10 = sim10.getTime().timestamp - startTs;
     expect(dt10).toBeGreaterThan(dt1 * 5);
   });
 

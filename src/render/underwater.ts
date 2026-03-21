@@ -42,7 +42,7 @@ const MAX_ARROW_PX = 18;
 // ── Species visual identity ──────────────────────────────────────────────────
 
 /** Unique hex color per species (inspired by real-life fish colors) */
-const SPECIES_COLOR: Record<string, string> = {
+export const SPECIES_COLOR: Record<string, string> = {
   // Fish
   black_bream:    '#7B8FA0', // 감성돔 — steel blue
   red_bream:      '#E06070', // 참돔 — coral red
@@ -71,7 +71,7 @@ const SPECIES_COLOR: Record<string, string> = {
 };
 
 /** Base ellipse radius (px) per species — roughly proportional to real body size */
-const SPECIES_SIZE: Record<string, number> = {
+export const SPECIES_SIZE: Record<string, number> = {
   black_bream: 4,    red_bream: 5,      rockfish: 3.5,
   black_rockfish: 5, sea_bass: 7,       girella: 4,
   parrotfish: 5,     mullet: 5,         halfbeak: 3,
@@ -82,7 +82,7 @@ const SPECIES_SIZE: Record<string, number> = {
   mussel: 1.5,       top_shell: 2,
 };
 
-function hexToRgba(hex: string, alpha: number): string {
+export function hexToRgba(hex: string, alpha: number): string {
   const r = parseInt(hex.slice(1, 3), 16);
   const g = parseInt(hex.slice(3, 5), 16);
   const b = parseInt(hex.slice(5, 7), 16);

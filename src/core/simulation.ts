@@ -19,8 +19,6 @@ import {
   GRID_HEIGHT,
 } from './types';
 
-const INITIAL_TIME = new Date(2024, 8, 15, 6).getTime(); // 2024-09-15 06:00
-
 export class Simulation {
   private currentTime: number;
   private speed: SpeedMultiplier;
@@ -38,8 +36,12 @@ export class Simulation {
   private velocityX: Float32Array;
   private velocityY: Float32Array;
 
-  constructor() {
-    this.currentTime = INITIAL_TIME;
+  constructor(initialDate?: Date) {
+    const startDate = initialDate ?? new Date();
+    // Start at 06:00 on the given day
+    this.currentTime = new Date(
+      startDate.getFullYear(), startDate.getMonth(), startDate.getDate(), 6,
+    ).getTime();
     this.speed = 1;
     this.paused = false;
 
@@ -68,14 +70,31 @@ export class Simulation {
     this.velocityX = new Float32Array(fieldSize);
     this.velocityY = new Float32Array(fieldSize);
 
-    // Spawn initial fish populations: mobile species active in September (month 9)
+    // Spawn initial fish populations for the current month
+    this.spawnForMonth(startDate.getMonth() + 1);
+  }
+
+  /** Clear agents and respawn species active in the given month (1-12). */
+  private spawnForMonth(month: number): void {
+    this.spatialHash = new SpatialHash(2);
+    this.agentSystem = new AgentSystem(this.terrain, this.spatialHash);
     const mobileSpecies = getMobileSpecies();
-    const septemberSpecies = mobileSpecies.filter((s) =>
-      s.seasonMonths.includes(9),
+    const seasonalSpecies = mobileSpecies.filter((s) =>
+      s.seasonMonths.includes(month),
     );
-    for (const species of septemberSpecies) {
+    for (const species of seasonalSpecies) {
       this.agentSystem.spawnSpecies(species, species.initialCount);
     }
+  }
+
+  /** Jump to a specific date, respawning agents for that month. */
+  setDate(date: Date): void {
+    this.currentTime = new Date(
+      date.getFullYear(), date.getMonth(), date.getDate(),
+      new Date(this.currentTime).getHours(),
+      new Date(this.currentTime).getMinutes(),
+    ).getTime();
+    this.spawnForMonth(date.getMonth() + 1);
   }
 
   tick(dtMs: number): void {

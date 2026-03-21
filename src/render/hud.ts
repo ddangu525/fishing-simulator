@@ -56,8 +56,10 @@ export class HUDRenderer {
     this.drawSpeedControl(ctx, speed);
     if (viewMode === 'omniscient') {
       this.drawOmniscientBadge(ctx);
+    } else if (viewMode === 'cross-section') {
+      this.drawCrossSectionBadge(ctx);
     }
-    if (cameraYaw !== 0) {
+    if (cameraYaw !== 0 && viewMode !== 'cross-section') {
       this.drawCameraYaw(ctx, cameraYaw);
     }
   }
@@ -261,11 +263,10 @@ export class HUDRenderer {
     ctx.fill();
 
     const items: Array<{ label: string; value: SpeedMultiplier | null }> = [
-      { label: '⏮',  value: null },
       { label: '×0.1', value: 0.1 },
       { label: '×1',   value: 1 },
       { label: '×10',  value: 10 },
-      { label: '⏭',  value: null },
+      { label: '×100', value: 100 },
     ];
 
     ctx.font = '10px monospace';
@@ -307,6 +308,27 @@ export class HUDRenderer {
     ctx.fill();
 
     ctx.fillStyle = '#c0d8f0';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText(text, px + 8, py + ph / 2);
+  }
+
+  // ── Top-right cross-section badge ───────────────────────────────────────────
+  private drawCrossSectionBadge(ctx: CanvasRenderingContext2D): void {
+    const text = '📐 CROSS-SECTION';
+    ctx.font = '11px monospace';
+    const tw = ctx.measureText(text).width;
+    const ph = 20;
+    const pw = tw + 16;
+    const px = CANVAS_WIDTH - pw - 8;
+    const py = 8;
+
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.beginPath();
+    ctx.roundRect(px, py, pw, ph, 4);
+    ctx.fill();
+
+    ctx.fillStyle = '#80c0ff';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     ctx.fillText(text, px + 8, py + ph / 2);

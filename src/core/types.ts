@@ -70,8 +70,8 @@ export interface SimTime {
   moonPhase: number;
 }
 
-export type SpeedMultiplier = 0.1 | 1 | 10;
-export type ViewMode = 'normal' | 'omniscient';
+export type SpeedMultiplier = 0.1 | 1 | 10 | 100;
+export type ViewMode = 'normal' | 'omniscient' | 'cross-section';
 
 export enum GrowthStage {
   Juvenile = 'juvenile',

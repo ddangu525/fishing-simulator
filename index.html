@@ -8,10 +8,30 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body { background: #000; display: flex; justify-content: center; align-items: center; height: 100vh; }
     canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+    #date-picker {
+      position: absolute;
+      top: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,0.7);
+      border: 1px solid rgba(100,180,255,0.3);
+      border-radius: 4px;
+      color: #b0d4ff;
+      font: 11px monospace;
+      padding: 3px 8px;
+      outline: none;
+      cursor: pointer;
+      z-index: 10;
+      color-scheme: dark;
+    }
+    #date-picker::-webkit-calendar-picker-indicator { filter: invert(0.7); cursor: pointer; }
   </style>
 </head>
 <body>
-  <canvas id="game" width="800" height="500"></canvas>
+  <div style="position: relative; display: inline-block;">
+    <canvas id="game" width="800" height="500"></canvas>
+    <input type="date" id="date-picker" />
+  </div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
