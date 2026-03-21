@@ -13,6 +13,7 @@ import {
   SpeedMultiplier,
   TidalInfo,
   WeatherState,
+  WeatherClass,
   PLANKTON_GRID_WIDTH,
   PLANKTON_GRID_HEIGHT,
   GRID_WIDTH,
@@ -141,6 +142,10 @@ export class Simulation {
 
   getWeather(): WeatherState {
     return this.weatherSystem.getState();
+  }
+
+  forceWeather(wc: WeatherClass): void {
+    this.weatherSystem.forceWeather(wc);
   }
 
   getTidalInfo(): TidalInfo {

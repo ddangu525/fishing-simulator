@@ -217,6 +217,9 @@ fishingSystem.onReel = () => soundSystem.playReel();
 hudOverlay.setSpeedChangeCallback((speed) => {
   simulation.setSpeed(speed);
 });
+hudOverlay.setWeatherChangeCallback((wc) => {
+  simulation.forceWeather(wc);
+});
 hudOverlay.onTimeChange = (date) => {
   simulation.setDate(date);
   rebuildFish(); // respawn may have changed agents

@@ -114,6 +114,7 @@ export class HUDOverlay {
   // Callbacks
   private onSpeedChange: ((speed: SpeedMultiplier) => void) | null = null;
   private onLocationChange: ((locationId: string) => void) | null = null;
+  private onWeatherChange: ((wc: WeatherClass) => void) | null = null;
 
   constructor(container: HTMLElement) {
     // --- Top-left info panel ---
@@ -127,6 +128,19 @@ export class HUDOverlay {
     });
 
     this.weatherLine = this.createLine();
+    this.weatherLine.style.cursor = 'pointer';
+    this.weatherLine.style.pointerEvents = 'auto';
+    this.weatherLine.title = '클릭하여 날씨 변경';
+    const weatherClasses = [
+      WeatherClass.Clear, WeatherClass.Cloudy, WeatherClass.Rainy,
+      WeatherClass.Storm, WeatherClass.Typhoon,
+    ];
+    let weatherIdx = 0;
+    this.weatherLine.addEventListener('click', (e) => {
+      e.stopPropagation();
+      weatherIdx = (weatherIdx + 1) % weatherClasses.length;
+      if (this.onWeatherChange) this.onWeatherChange(weatherClasses[weatherIdx]);
+    });
     this.windLine = this.createLine();
     this.waveLine = this.createLine();
     this.waterLine = this.createLine();
@@ -462,6 +476,10 @@ export class HUDOverlay {
 
   setSpeedChangeCallback(cb: (speed: SpeedMultiplier) => void): void {
     this.onSpeedChange = cb;
+  }
+
+  setWeatherChangeCallback(cb: (wc: WeatherClass) => void): void {
+    this.onWeatherChange = cb;
   }
 
   /** Register callback for when user clicks a location button. */

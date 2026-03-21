@@ -103,6 +103,22 @@ export class WeatherSystem {
     return 0.0016 * Math.sqrt(5000) * this.windSpeed;
   }
 
+  /** Force weather to a specific class by setting matching parameters. */
+  forceWeather(wc: WeatherClass): void {
+    switch (wc) {
+      case WeatherClass.Clear:
+        this.pressure = 1020; this.humidity = 0.4; this.windSpeed = 2; break;
+      case WeatherClass.Cloudy:
+        this.pressure = 1010; this.humidity = 0.65; this.windSpeed = 5; break;
+      case WeatherClass.Rainy:
+        this.pressure = 1005; this.humidity = 0.8; this.windSpeed = 8; break;
+      case WeatherClass.Storm:
+        this.pressure = 990; this.humidity = 0.9; this.windSpeed = 15; break;
+      case WeatherClass.Typhoon:
+        this.pressure = 950; this.humidity = 0.95; this.windSpeed = 25; break;
+    }
+  }
+
   getState(): WeatherState {
     return {
       pressure: this.pressure,
