@@ -1,5 +1,7 @@
 # 갯바위 환경 시뮬레이터
 
+> **Live Demo:** https://fishing-simulator-flax.vercel.app/
+
 **브라우저 기반 바다 환경 시뮬레이터** — TypeScript + Three.js 3D 렌더링.
 
 한국 남해안 갯바위 낚시 포인트의 해양 환경을 시뮬레이션합니다. 해류(LBM), 해양 생태계(23종), 날씨, 조석, **실제 천문 데이터 기반 천체 운동**을 구현합니다.
