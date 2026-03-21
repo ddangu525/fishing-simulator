@@ -80,7 +80,7 @@ export class Encyclopedia {
             <div>\uC11C\uC2DD: ${terrains} | \uC2DC\uC98C: ${seasons}</div>
             <div>\uC218\uC628: ${sp.tempMin}-${sp.tempMax}\u00B0C | \uC18D\uB3C4: ${sp.speed}</div>
             <div style="color:#44aaff;margin-top:4px;">
-              \uC78A\uC740 \uC218: ${count}\uB9C8\uB9AC${biggest ? ` | \uCD5C\uB300: ${biggest.length}cm / ${biggest.weight}kg` : ''}
+              잡은 수: ${count}마리${biggest ? ` | 최대: ${biggest.length}cm / ${biggest.weight}kg` : ''}
             </div>
           </div>
         `;

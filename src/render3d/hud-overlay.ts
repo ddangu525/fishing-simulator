@@ -388,7 +388,7 @@ export class HUDOverlay {
 
     // Water level + tide direction
     const lvl = tidal.waterLevel.toFixed(2);
-    const dirLabel = tidal.direction === 'rising' ? '\uBC00\uBB3C\u2191' : '\uC36C\uBB3C\u2193';
+    const dirLabel = tidal.direction === 'rising' ? '밀물↑' : '썰물↓';
     this.waterLine.textContent = `\uD83D\uDCCF \uC218\uC704 ${lvl} m  ${dirLabel}`;
     this.waterLine.style.color = '#66ddff';
 
