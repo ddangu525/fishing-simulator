@@ -403,11 +403,11 @@ function gameLoop(nowMs: number): void {
   soundSystem.updateAmbient(weather.windSpeed, weather.waveHeight);
   waterSystem.setWaterLevel(tidal.waterLevel);
 
-  // Omniscient mode: make water more transparent
+  // Omniscient mode: transparent water to see fish. Normal: opaque realistic water.
   if (viewMode === 'omniscient') {
-    waterSystem.setOpacity(0.2);
+    waterSystem.setOpacity(0.25);
   } else {
-    waterSystem.setOpacity(0.32);
+    // Don't override — let weather-based opacity from updateMaterial apply
   }
 
   // Lantern: L key cycles brightness (off → low → medium → high)

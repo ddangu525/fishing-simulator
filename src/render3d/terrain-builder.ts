@@ -25,11 +25,11 @@ const SAMPLE_STEP_Z = GRID_HEIGHT / SEGMENTS_Z;  // ~20.8 cells per segment
 const CONTOUR_DEPTHS = [-5, -10, -15, -20];
 
 // Vertex color palette (defaults, rock color overridden per location)
-let COLOR_ROCK = new THREE.Color(0x5a4030);       // earthy brown (above water)
-const COLOR_SHALLOW = new THREE.Color(0x4a8a50);     // sandy green (0 to -3m)
-const COLOR_MID = new THREE.Color(0x2a6878);          // blue-green (-3 to -10m)
-const COLOR_DEEP = new THREE.Color(0x1a2848);         // dark blue (below -10m)
-const COLOR_SAND = new THREE.Color(0xa09060);         // sand yellow-brown
+let COLOR_ROCK = new THREE.Color(0x7a6a50);       // earthy brown — brighter
+const COLOR_SHALLOW = new THREE.Color(0x6aaa70);     // sandy green (0 to -3m) — brighter
+const COLOR_MID = new THREE.Color(0x4a8898);          // blue-green (-3 to -10m) — brighter
+const COLOR_DEEP = new THREE.Color(0x2a4868);         // dark blue (below -10m) — brighter
+const COLOR_SAND = new THREE.Color(0xc0a870);         // sand yellow-brown — warmer
 const COLOR_CONTOUR = new THREE.Color(0x90c8e8);      // pale blue line
 
 /** Maps a grid x index [0, width) to world x [-50, +50]. */
@@ -45,9 +45,10 @@ function gridYToWorldZ(gy: number): number {
 /** Picks a vertex color based on terrain depth and cell type, with smooth blending. */
 function depthToColor(depth: number, isSand: boolean): THREE.Color {
   if (depth > 0) {
-    // Rock: add subtle variation based on height
-    const variation = Math.min(1, depth / 5) * 0.15;
-    return COLOR_ROCK.clone().offsetHSL(0, 0, variation);
+    // Rock: brighter at peaks, slight hue variation
+    const heightVar = Math.min(1, depth / 5) * 0.12;
+    const hueVar = Math.sin(depth * 2.5) * 0.02; // subtle warm/cool shift
+    return COLOR_ROCK.clone().offsetHSL(hueVar, 0, heightVar);
   }
   if (isSand) {
     // Sand gets slightly darker with depth

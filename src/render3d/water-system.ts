@@ -22,14 +22,14 @@ const WATER_OFFSET_X = -13;
 const WATER_OFFSET_Y = 0.1; // Slightly above depth=0 to overlay terrain surface
 
 // Material defaults
-const BASE_COLOR = 0x2080b8;
-const BASE_OPACITY = 0.32;
-const BASE_SHININESS = 80;
-const SPECULAR_COLOR = 0x8ecfff;
+const BASE_COLOR = 0x1a6898;
+const BASE_OPACITY = 0.75; // opaque enough to hide underwater terrain in normal mode
+const BASE_SHININESS = 100;
+const SPECULAR_COLOR = 0xaaddf8;
 
 // Storm material overrides
-const STORM_COLOR = 0x185888;
-const STORM_OPACITY = 0.52;
+const STORM_COLOR = 0x14405a;
+const STORM_OPACITY = 0.85;
 
 // Wave animation parameters
 const BASE_WAVE_SPEED = 1.2;
