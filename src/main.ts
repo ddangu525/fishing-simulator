@@ -45,10 +45,11 @@ const camera = new THREE.PerspectiveCamera(
 
 // Fisherman world position: grid x=73 → world x=23, rock surface y≈3
 const FM = new THREE.Vector3(23, 3, 0);
-// Camera target: offset toward sea so fisherman appears at screen edge
-const CAM_TARGET = new THREE.Vector3(FM.x - 15, -3, FM.z);
+// Camera target: slightly in front of fisherman, at sea surface level
+const CAM_TARGET = new THREE.Vector3(FM.x - 12, 0, FM.z);
 
-camera.position.set(FM.x + 12, FM.y + 18, FM.z + 20);
+// Behind fisherman, moderate height — shows fisherman at bottom with sea above
+camera.position.set(FM.x + 8, FM.y + 8, FM.z + 15);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(CAM_TARGET);
@@ -84,6 +85,7 @@ fishermanGroup.position.copy(FM);
 scene.add(fishermanGroup);
 
 const equipmentGroup = fishermanBuilder.buildEquipment();
+equipmentGroup.position.copy(FM);
 scene.add(equipmentGroup);
 
 // Fish (created from simulation agents)
@@ -150,9 +152,10 @@ let tickAccumulator = 0;
 // Date picker initialization
 // =============================================================================
 
-const now = new Date();
 const pad = (n: number) => String(n).padStart(2, '0');
-datePicker.value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+// Sync picker to simulation start time (06:00 today)
+const simStart = simulation.getTime();
+datePicker.value = `${simStart.year}-${pad(simStart.month)}-${pad(simStart.day)}T${pad(simStart.hour)}:${pad(simStart.minute)}`;
 datePicker.addEventListener('change', () => {
   if (!datePicker.value) return;
   simulation.setDate(new Date(datePicker.value));
@@ -187,7 +190,7 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
       break;
     case 'r':
     case 'R':
-      camera.position.set(FM.x + 12, FM.y + 18, FM.z + 20);
+      camera.position.set(FM.x + 8, FM.y + 8, FM.z + 15);
       controls.target.copy(CAM_TARGET);
       controls.update();
       break;

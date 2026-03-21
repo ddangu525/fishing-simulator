@@ -137,9 +137,9 @@ export class AgentSystem {
           steerY += separationY * 0.1;
         }
 
-        // Random wander
-        steerX += (Math.random() - 0.5) * species.speed * 0.4;
-        steerY += (Math.random() - 0.5) * species.speed * 0.2;
+        // Random wander (strong enough to be visible at x1 speed)
+        steerX += (Math.random() - 0.5) * species.speed * 1.5;
+        steerY += (Math.random() - 0.5) * species.speed * 1.0;
 
         // Terrain attraction: steer toward preferred terrain (reefs/rocky areas)
         // Sample terrain at 4 cardinal directions and steer toward shallower spots

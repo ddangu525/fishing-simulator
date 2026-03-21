@@ -355,8 +355,8 @@ export class SkySystem {
       cloudOpacity *= 0.6;
     }
 
-    // Drift increment based on wind
-    const driftIncrement = windSpeed * 0.02;
+    // Drift increment based on wind (very slow, natural pace)
+    const driftIncrement = windSpeed * 0.001;
     this.accumulatedDrift += driftIncrement;
 
     for (const group of this.cloudGroups) {
