@@ -15,14 +15,28 @@ const STANDARD_FISH = new Set([
  * MeshLambertMaterial + flatShading.
  */
 export class FishBuilder {
+  /** Cache: key = "speciesId_color_size" → prototype Group (clone for reuse) */
+  private cache = new Map<string, THREE.Group>();
+
   // ---------------------------------------------------------------------------
   // Public dispatcher
   // ---------------------------------------------------------------------------
 
   /**
    * Create the appropriate creature mesh for a given species.
+   * Uses internal cache — identical species+color+size combos share geometry.
    */
   createCreature(speciesId: string, color: number, size: number): THREE.Group {
+    const key = `${speciesId}_${color}_${Math.round(size * 10)}`;
+    const cached = this.cache.get(key);
+    if (cached) return cached.clone();
+
+    const mesh = this._buildCreature(speciesId, color, size);
+    this.cache.set(key, mesh);
+    return mesh.clone();
+  }
+
+  private _buildCreature(speciesId: string, color: number, size: number): THREE.Group {
     if (STANDARD_FISH.has(speciesId)) return this.createFish(color, size);
 
     switch (speciesId) {
