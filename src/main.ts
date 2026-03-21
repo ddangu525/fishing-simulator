@@ -1,50 +1,173 @@
-import { CANVAS_WIDTH, CANVAS_HEIGHT, TICK_MS } from './core/types';
-import type { ViewMode, SpeedMultiplier } from './core/types';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+import { TICK_MS, GRID_WIDTH, GRID_HEIGHT } from './core/types';
+import type { ViewMode, SpeedMultiplier, FishAgent } from './core/types';
 import { Simulation } from './core/simulation';
-import { Renderer } from './render/renderer';
+import { TerrainBuilder } from './render3d/terrain-builder';
+import { WaterSystem } from './render3d/water-system';
+import { FishBuilder } from './render3d/fish-builder';
+import { FishermanBuilder } from './render3d/fisherman-builder';
+import { SkySystem } from './render3d/sky-system';
+import { WeatherFX } from './render3d/weather-fx';
+import { HUDOverlay } from './render3d/hud-overlay';
+import { CompassOverlay } from './render3d/compass';
+import { getSpecies } from './data/fish-species';
 
-// Canvas setup
+// =============================================================================
+// DOM Setup
+// =============================================================================
+
+const wrapper = document.getElementById('game-wrapper')!;
 const canvas = document.getElementById('game') as HTMLCanvasElement;
-const ctx = canvas.getContext('2d')!;
-const scale = Math.min(window.innerWidth / CANVAS_WIDTH, window.innerHeight / CANVAS_HEIGHT);
-canvas.style.width = `${CANVAS_WIDTH * scale}px`;
-canvas.style.height = `${CANVAS_HEIGHT * scale}px`;
+const datePicker = document.getElementById('date-picker') as HTMLInputElement;
 
-// Initialize
+// =============================================================================
+// Three.js Scene
+// =============================================================================
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x4488cc);
+scene.fog = new THREE.Fog(0x4488cc, 60, 150);
+
+const camera = new THREE.PerspectiveCamera(
+  50,
+  window.innerWidth / window.innerHeight,
+  0.1,
+  500,
+);
+
+// Fisherman world position: grid x=73 → world x=23, rock surface y≈3
+const FM = new THREE.Vector3(23, 3, 0);
+// Camera target: offset toward sea so fisherman appears at screen edge
+const CAM_TARGET = new THREE.Vector3(FM.x - 15, -3, FM.z);
+
+camera.position.set(FM.x + 12, FM.y + 18, FM.z + 20);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(CAM_TARGET);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 8;
+controls.maxDistance = 120;
+controls.maxPolarAngle = Math.PI * 0.48;
+controls.update();
+
+// =============================================================================
+// Simulation
+// =============================================================================
+
 const simulation = new Simulation();
-const renderer = new Renderer();
+
+// =============================================================================
+// 3D World: terrain + water + fisherman + fish
+// =============================================================================
+
+// Terrain
+const terrainBuilder = new TerrainBuilder();
+const terrainGroup = terrainBuilder.build(simulation.getTerrain());
+scene.add(terrainGroup);
+
+// Water (animated, weather-responsive)
+const waterSystem = new WaterSystem(scene);
+
+// Fisherman + equipment
+const fishermanBuilder = new FishermanBuilder();
+const { group: fishermanGroup, bobber } = fishermanBuilder.build();
+fishermanGroup.position.copy(FM);
+scene.add(fishermanGroup);
+
+const equipmentGroup = fishermanBuilder.buildEquipment();
+scene.add(equipmentGroup);
+
+// Fish (created from simulation agents)
+const fishBuilder = new FishBuilder();
+const FISH_PALETTE: Record<string, number> = {
+  black_bream: 0x8899AA, red_bream: 0xDD5555, rockfish: 0xA06040,
+  black_rockfish: 0x556677, sea_bass: 0xBBCCDD, girella: 0x44886A,
+  parrotfish: 0x8888A0, mullet: 0x66AA66, halfbeak: 0x99CCDD,
+  mackerel: 0x3388BB, horse_mackerel: 0xCCBB55, greenling: 0x509050,
+  surf_perch: 0xD0A870, puffer: 0xE0D080, flounder: 0x907050,
+  spear_squid: 0xAA77CC, octopus: 0xBB4444, blue_crab: 0x4488BB,
+  sea_urchin: 0x775599, starfish: 0xDD8833, top_shell: 0x806040,
+};
+
+interface FishEntry {
+  mesh: THREE.Group;
+  agent: FishAgent;
+}
+const fishMeshes: FishEntry[] = [];
+
+function rebuildFish(): void {
+  // Remove old meshes
+  for (const f of fishMeshes) scene.remove(f.mesh);
+  fishMeshes.length = 0;
+
+  const agents = simulation.getAgents();
+  // Limit to 300 meshes for performance
+  const subset = agents.filter(a => a.isActive).slice(0, 300);
+  for (const agent of subset) {
+    const species = getSpecies(agent.speciesId);
+    if (!species || !species.mobile) continue;
+    const color = FISH_PALETTE[agent.speciesId] ?? 0x6688AA;
+    const size = 0.4 + (species.speed / 10) * 0.8;
+    const mesh = fishBuilder.createFish(color, size);
+    scene.add(mesh);
+    fishMeshes.push({ mesh, agent });
+  }
+}
+rebuildFish();
+
+// =============================================================================
+// Sky system, weather FX
+// =============================================================================
+
+const skySystem = new SkySystem(scene);
+const weatherFX = new WeatherFX(scene);
+
+// =============================================================================
+// HUD + Compass
+// =============================================================================
+
+const hudOverlay = new HUDOverlay(wrapper);
+const compassOverlay = new CompassOverlay(wrapper);
+
+// =============================================================================
+// State
+// =============================================================================
+
 let viewMode: ViewMode = 'normal';
 let lastTime = performance.now();
 let tickAccumulator = 0;
 
-// Game loop
-function gameLoop(now: number): void {
-  const dt = now - lastTime;
-  lastTime = now;
+// =============================================================================
+// Date picker initialization
+// =============================================================================
 
-  // Accumulate time for simulation ticks
-  if (!simulation.isPaused()) {
-    tickAccumulator += dt;
-    while (tickAccumulator >= TICK_MS) {
-      simulation.tick(TICK_MS);
-      tickAccumulator -= TICK_MS;
-    }
-  }
+const now = new Date();
+const pad = (n: number) => String(n).padStart(2, '0');
+datePicker.value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+datePicker.addEventListener('change', () => {
+  if (!datePicker.value) return;
+  simulation.setDate(new Date(datePicker.value));
+});
 
-  // Render at 60fps regardless
-  renderer.render(ctx, simulation, viewMode, now);
+// =============================================================================
+// Input handling
+// =============================================================================
 
-  requestAnimationFrame(gameLoop);
-}
-
-// Keyboard input
 document.addEventListener('keydown', (e: KeyboardEvent) => {
   switch (e.key) {
     case 'Tab':
       e.preventDefault();
-      if (viewMode === 'normal') viewMode = 'omniscient';
-      else if (viewMode === 'omniscient') viewMode = 'cross-section';
-      else viewMode = 'normal';
+      // Cycle: normal -> omniscient -> normal (no cross-section in 3D)
+      viewMode = viewMode === 'normal' ? 'omniscient' : 'normal';
       break;
     case '1':
       simulation.setSpeed(0.1 as SpeedMultiplier);
@@ -62,85 +185,103 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
       e.preventDefault();
       simulation.setPaused(!simulation.isPaused());
       break;
-    case 'q':
-    case 'Q':
-      renderer.getCamera().setAngle(renderer.getCamera().getAngle() - 5);
-      break;
-    case 'e':
-    case 'E':
-      renderer.getCamera().setAngle(renderer.getCamera().getAngle() + 5);
-      break;
-    case 'a':
-    case 'A':
-      renderer.getCamera().setYaw(renderer.getCamera().getYaw() - 5);
-      break;
-    case 'd':
-    case 'D':
-      renderer.getCamera().setYaw(renderer.getCamera().getYaw() + 5);
-      break;
     case 'r':
     case 'R':
-      renderer.getCamera().setYaw(0);
-      renderer.getCamera().setAngle(45);
+      camera.position.set(FM.x + 12, FM.y + 18, FM.z + 20);
+      controls.target.copy(CAM_TARGET);
+      controls.update();
       break;
   }
 });
 
-// Mouse wheel for camera angle
-canvas.addEventListener('wheel', (e: WheelEvent) => {
-  e.preventDefault();
-  const delta = e.deltaY > 0 ? 5 : -5;
-  renderer.getCamera().setAngle(renderer.getCamera().getAngle() + delta);
-}, { passive: false });
+// =============================================================================
+// Window resize
+// =============================================================================
 
-// Mouse drag for camera orbit (horizontal = yaw, vertical = pitch)
-let isDragging = false;
-let dragStartX = 0;
-let dragStartY = 0;
-let dragStartYaw = 0;
-let dragStartAngle = 0;
-
-canvas.addEventListener('mousedown', (e: MouseEvent) => {
-  isDragging = true;
-  dragStartX = e.clientX;
-  dragStartY = e.clientY;
-  dragStartYaw = renderer.getCamera().getYaw();
-  dragStartAngle = renderer.getCamera().getAngle();
-  canvas.style.cursor = 'grabbing';
+window.addEventListener('resize', () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
 });
 
-document.addEventListener('mousemove', (e: MouseEvent) => {
-  if (!isDragging) return;
-  const dx = e.clientX - dragStartX;
-  const dy = e.clientY - dragStartY;
+// =============================================================================
+// Game loop
+// =============================================================================
 
-  // Horizontal drag → yaw (90° across full canvas width)
-  const yawSensitivity = 90 / CANVAS_WIDTH;
-  renderer.getCamera().setYaw(dragStartYaw - dx * yawSensitivity);
+function gameLoop(nowMs: number): void {
+  const dt = nowMs - lastTime;
+  lastTime = nowMs;
+  const dtSec = dt / 1000;
 
-  // Vertical drag → pitch (30° across full canvas height)
-  const pitchSensitivity = 30 / CANVAS_HEIGHT;
-  renderer.getCamera().setAngle(dragStartAngle + dy * pitchSensitivity);
-});
-
-document.addEventListener('mouseup', () => {
-  if (isDragging) {
-    isDragging = false;
-    canvas.style.cursor = 'grab';
+  // --- Simulation tick ---
+  if (!simulation.isPaused()) {
+    tickAccumulator += dt;
+    while (tickAccumulator >= TICK_MS) {
+      simulation.tick(TICK_MS);
+      tickAccumulator -= TICK_MS;
+    }
   }
-});
 
-canvas.style.cursor = 'grab';
+  // --- Get simulation state ---
+  const simTime = simulation.getTime();
+  const weather = simulation.getWeather();
+  const tidal = simulation.getTidalInfo();
+  const hour = simTime.hour + simTime.minute / 60;
 
-// Date-time picker
-const datePicker = document.getElementById('date-picker') as HTMLInputElement;
-const now = new Date();
-const pad = (n: number) => String(n).padStart(2, '0');
-datePicker.value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
-datePicker.addEventListener('change', () => {
-  if (!datePicker.value) return;
-  simulation.setDate(new Date(datePicker.value));
-});
+  // --- Update 3D systems ---
+  skySystem.update(hour, weather.weatherClass, weather.windSpeed);
+  weatherFX.update(dtSec, weather.weatherClass, weather.windSpeed, weather.waveHeight);
+  waterSystem.update(nowMs / 1000, weather.windSpeed, weather.waveHeight, weather.weatherClass);
+
+  // Omniscient mode: make water more transparent
+  if (viewMode === 'omniscient') {
+    waterSystem.setOpacity(0.2);
+  } else {
+    waterSystem.setOpacity(0.32);
+  }
+
+  // Bobber animation
+  bobber.position.y = -1.8 + Math.sin(nowMs * 0.002) * 0.15;
+
+  // --- Update fish positions from simulation agents ---
+  for (const f of fishMeshes) {
+    const a = f.agent;
+    if (!a.isActive) { f.mesh.visible = false; continue; }
+    f.mesh.visible = viewMode === 'omniscient';
+    // Grid → world coordinates
+    const wx = (a.position.x / GRID_WIDTH) * 100 - 50;
+    const wz = (a.position.y / GRID_HEIGHT) * 50 - 25;
+    const wy = a.position.z; // already depth (negative)
+    f.mesh.position.set(wx, wy, wz);
+    // Face movement direction
+    if (Math.abs(a.velocity.x) > 0.01 || Math.abs(a.velocity.y) > 0.01) {
+      f.mesh.rotation.y = -Math.atan2(a.velocity.x, a.velocity.y);
+    }
+  }
+
+  // --- Update controls ---
+  controls.update();
+
+  // --- Render ---
+  renderer.render(scene, camera);
+
+  // --- Update HUD ---
+  hudOverlay.update(
+    simTime,
+    weather,
+    tidal,
+    simulation.getSpeed(),
+    viewMode,
+    simulation.isPaused(),
+  );
+
+  // --- Update compass ---
+  compassOverlay.update(camera);
+
+  requestAnimationFrame(gameLoop);
+}
 
 // Start
 requestAnimationFrame(gameLoop);
