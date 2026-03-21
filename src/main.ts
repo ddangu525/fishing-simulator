@@ -76,7 +76,8 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.minDistance = 8;
 controls.maxDistance = 120;
-controls.maxPolarAngle = Math.PI * 0.42; // allow looking slightly upward to see sky/moon
+controls.maxPolarAngle = Math.PI * 0.48;
+controls.minPolarAngle = Math.PI * 0.05; // allow looking almost straight up at sky
 controls.update();
 
 // =============================================================================
