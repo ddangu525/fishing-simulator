@@ -132,11 +132,11 @@ export class SkySystem {
     scene.add(this.starField);
 
     // --- Lights ---
-    this.sunLight = new THREE.DirectionalLight(0xffffff, 1.0);
+    this.sunLight = new THREE.DirectionalLight(0xffffff, 2.5);
     this.sunLight.name = 'sun-light';
     scene.add(this.sunLight);
 
-    this.ambientLight = new THREE.AmbientLight(0x404060, 0.4);
+    this.ambientLight = new THREE.AmbientLight(0x8090a0, 0.8);
     this.ambientLight.name = 'ambient-light';
     scene.add(this.ambientLight);
 
@@ -176,15 +176,17 @@ export class SkySystem {
   }
 
   getSunIntensity(_hour: number): number {
-    return Math.min(1.0, this.lastSunAltNorm * 1.5);
+    // Scale so midday sun at ~60° altitude is near full intensity
+    return Math.min(1.0, this.lastSunAltNorm * 2.0);
   }
 
   getAmbientIntensity(hour: number): number {
-    if (hour < 5 || hour >= 20) return 0.25;
-    if (hour < 7) return 0.25 + ((hour - 5) / 2) * 0.15;
-    if (hour < 17) return 0.4;
-    if (hour < 20) return 0.4 - ((hour - 17) / 3) * 0.15;
-    return 0.25;
+    // Higher daytime ambient for brighter overall scene
+    if (hour < 5 || hour >= 20) return 0.3;
+    if (hour < 7) return 0.3 + ((hour - 5) / 2) * 0.4;
+    if (hour < 17) return 0.7;
+    if (hour < 20) return 0.7 - ((hour - 17) / 3) * 0.4;
+    return 0.3;
   }
 
   // Track last sun altitude for lighting calculations
@@ -370,15 +372,14 @@ export class SkySystem {
       this.sunLight.color.setHex(0xffffff);
     }
 
-    // Ambient color: blue-ish at night (moonlit tint when bright), warm during day
+    // Ambient color: cool blue at night, warm white during day
     if (hour < 5 || hour >= 20) {
-      // Moonlit nights get a subtle blue tint instead of pure dark
-      const nightColor = moonIllumination > 0.5 ? 0x253050 : 0x202040;
+      const nightColor = moonIllumination > 0.5 ? 0x304060 : 0x252840;
       this.ambientLight.color.setHex(nightColor);
     } else if (hour < 7 || hour >= 17) {
-      this.ambientLight.color.setHex(0x604040);
+      this.ambientLight.color.setHex(0x907060); // warm twilight
     } else {
-      this.ambientLight.color.setHex(0x606080);
+      this.ambientLight.color.setHex(0x90a0b0); // bright daylight ambient
     }
   }
 
