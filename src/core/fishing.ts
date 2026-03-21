@@ -102,7 +102,9 @@ export class FishingSystem {
       this.tension = 0.5;
       this.fightProgress = 0;
       const species = getSpecies(this.targetAgent.speciesId);
-      this.fightResistance = species ? species.speed * 0.15 : 0.5;
+      // Resistance scales with speed but capped so fast fish are challenging, not impossible
+      // speed 1 → 0.06, speed 5 → 0.18, speed 9 → 0.30
+      this.fightResistance = species ? 0.03 + species.speed * 0.03 : 0.15;
       if (this.onHooked) this.onHooked();
     }
   }
@@ -280,25 +282,25 @@ export class FishingSystem {
     }
 
     if (this.fishIsPulling) {
-      // Fish is pulling hard — tension spikes
-      this.tension += this.fightResistance * dt * 0.5;
+      // Fish is pulling — tension rises (but manageable if you stop reeling)
+      this.tension += this.fightResistance * dt * 0.4;
     } else {
-      // Fish resting — tension naturally drops
-      this.tension -= dt * 0.08;
+      // Fish resting — tension drops noticeably
+      this.tension -= dt * 0.15;
     }
 
-    // Fish stamina decreases over time
-    this.fightResistance = Math.max(0.03, this.fightResistance - dt * 0.015);
+    // Fish stamina decreases over time (faster for fast fish = they tire quicker)
+    const staminaDecay = 0.01 + this.fightResistance * 0.03;
+    this.fightResistance = Math.max(0.02, this.fightResistance - dt * staminaDecay);
 
     if (this.isReeling) {
-      // Reeling increases tension and progress
-      this.tension += dt * 0.15;
+      // Reeling: increases both tension and progress
+      this.tension += dt * 0.12;
       this.fightProgress += dt * 0.1;
-      // Periodic reel sound
       if (Math.random() < dt * 5 && this.onReel) this.onReel();
     } else {
-      // Not reeling: tension decreases, progress slowly decreases
-      this.tension -= dt * 0.12;
+      // Not reeling: tension drops faster, progress slowly drops
+      this.tension -= dt * 0.18;
       this.fightProgress -= dt * 0.02;
     }
 
