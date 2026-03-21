@@ -106,7 +106,7 @@ export class Camera {
     //   nearWidth  = full canvas width (perspective at feet of fisherman)
     //   farWidth   = narrower strip at the horizon
     const nearWidth = CANVAS_WIDTH;
-    const farWidth = CANVAS_WIDTH * 0.25; // horizon strip is 25% of canvas width
+    const farWidth = CANVAS_WIDTH * 0.45; // horizon strip — wider to spread distant objects
 
     // Interpolate width at this screenY position
     // tY=0 (near/bottom) → nearWidth, tY=1 (far/top) → farWidth

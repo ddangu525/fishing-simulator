@@ -87,13 +87,9 @@ export class Simulation {
     }
   }
 
-  /** Jump to a specific date, respawning agents for that month. */
+  /** Jump to a specific date/time, respawning agents for that month. */
   setDate(date: Date): void {
-    this.currentTime = new Date(
-      date.getFullYear(), date.getMonth(), date.getDate(),
-      new Date(this.currentTime).getHours(),
-      new Date(this.currentTime).getMinutes(),
-    ).getTime();
+    this.currentTime = date.getTime();
     this.spawnForMonth(date.getMonth() + 1);
   }
 

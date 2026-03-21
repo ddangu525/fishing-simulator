@@ -56,6 +56,7 @@ export class HUDRenderer {
     this.drawSpeedControl(ctx, speed);
     if (viewMode === 'omniscient') {
       this.drawOmniscientBadge(ctx);
+      this.drawCompass(ctx, cameraYaw);
     } else if (viewMode === 'cross-section') {
       this.drawCrossSectionBadge(ctx);
     }
@@ -289,6 +290,47 @@ export class HUDRenderer {
     });
 
     ctx.textAlign = 'left'; // reset
+  }
+
+  // ── Compass rose (NSWE labels at sea edges) ─────────────────────────────────
+  private drawCompass(ctx: CanvasRenderingContext2D, yaw: number): void {
+    ctx.save();
+    ctx.font = 'bold 11px monospace';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+
+    // The world has rock (E) on the right, open sea (W) on the left.
+    // Fisherman faces north (toward the horizon).
+    // yaw shifts the view: positive yaw = looking right (east).
+    // Label positions: edges of the sea band, shifted by yaw.
+    const CANVAS_H = 500; // CANVAS_HEIGHT
+    const cx = CANVAS_WIDTH / 2;
+    const midSeaY = CANVAS_H * 0.55; // approximate mid-sea
+
+    // Yaw offset for label positions (invert: looking right shifts labels left)
+    const yawPx = -(yaw / 45) * (CANVAS_WIDTH * 0.35);
+
+    const labels: Array<{ label: string; x: number; y: number; col: string }> = [
+      { label: 'N', x: cx + yawPx,               y: CANVAS_H * 0.22, col: '#ff6060' }, // north = far horizon
+      { label: 'S', x: cx + yawPx,               y: CANVAS_H * 0.82, col: '#c0c0c0' }, // south = near fisherman
+      { label: 'W', x: 18 + yawPx + cx - cx,     y: midSeaY,         col: '#c0c0c0' }, // west = left (open sea)
+      { label: 'E', x: CANVAS_WIDTH - 18 + yawPx, y: midSeaY,         col: '#c0c0c0' }, // east = right (rock side)
+    ];
+
+    for (const l of labels) {
+      // Skip if off-screen
+      if (l.x < 5 || l.x > CANVAS_WIDTH - 5) continue;
+
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.beginPath();
+      ctx.arc(l.x, l.y, 10, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = l.col;
+      ctx.fillText(l.label, l.x, l.y);
+    }
+
+    ctx.restore();
   }
 
   // ── Top-right camera yaw indicator ──────────────────────────────────────────

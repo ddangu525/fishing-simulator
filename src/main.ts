@@ -132,13 +132,14 @@ document.addEventListener('mouseup', () => {
 
 canvas.style.cursor = 'grab';
 
-// Date picker
+// Date-time picker
 const datePicker = document.getElementById('date-picker') as HTMLInputElement;
 const now = new Date();
-datePicker.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+const pad = (n: number) => String(n).padStart(2, '0');
+datePicker.value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
 datePicker.addEventListener('change', () => {
-  const [y, m, d] = datePicker.value.split('-').map(Number);
-  simulation.setDate(new Date(y, m - 1, d));
+  if (!datePicker.value) return;
+  simulation.setDate(new Date(datePicker.value));
 });
 
 // Start
