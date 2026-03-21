@@ -331,20 +331,20 @@ export class SkySystem {
 
         if (dist > r) continue; // outside moon disk
 
-        // Normalize x position to [-1, 1] on the moon face
-        const nx = dx / r;
+        // The terminator on a sphere projects as an ELLIPSE, not a straight line.
+        // At each y-height, the moon disk has width = sqrt(r² - dy²).
+        // The terminator x-position scales with this width.
+        const diskHalfWidth = Math.sqrt(r * r - dy * dy);
+        // Terminator x position at this y-row (elliptical boundary)
+        const terminatorX = terminator * diskHalfWidth;
 
-        // Determine if this pixel is lit
-        // The terminator is an ellipse: its x-width varies with phase
-        // For waxing (0→0.5): left side is dark, right side lights up
-        // For waning (0.5→1): right side goes dark, left stays lit
         let isLit: boolean;
         if (phase <= 0.5) {
-          // Waxing: pixel is lit if it's to the RIGHT of the terminator
-          isLit = nx > terminator;
+          // Waxing: right side is lit
+          isLit = dx > terminatorX;
         } else {
-          // Waning: pixel is lit if it's to the LEFT of the terminator
-          isLit = nx < terminator;
+          // Waning: left side is lit
+          isLit = dx < terminatorX;
         }
 
         const idx = (py * size + px) * 4;

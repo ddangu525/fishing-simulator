@@ -218,6 +218,7 @@ hudOverlay.setSpeedChangeCallback((speed) => {
 });
 hudOverlay.onTimeChange = (date) => {
   simulation.setDate(date);
+  rebuildFish(); // respawn may have changed agents
 };
 
 /** Switch to a different fishing location — rebuilds terrain, fish, and repositions fisherman. */

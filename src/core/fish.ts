@@ -138,9 +138,10 @@ export class AgentSystem {
           steerY += separationY * 0.1;
         }
 
-        // Random wander (strong enough to be visible at x1 speed)
-        steerX += (Math.random() - 0.5) * species.speed * 1.5;
-        steerY += (Math.random() - 0.5) * species.speed * 1.0;
+        // Random wander — grid is 1000 cells = 100m, so cells/sec needs to be significant
+        // speed 5 → wander ±25 cells/sec² (after * dt = ±2.5 cells/sec velocity change)
+        steerX += (Math.random() - 0.5) * species.speed * 10;
+        steerY += (Math.random() - 0.5) * species.speed * 8;
 
         // Terrain attraction: steer toward preferred terrain (reefs/rocky areas)
         // Sample terrain at 4 cardinal directions and steer toward shallower spots
@@ -174,12 +175,13 @@ export class AgentSystem {
         agent.velocity.y += steerY * dt;
       }
 
-      // Clamp speed to species.speed
-      const speed = Math.sqrt(
+      // Clamp speed — species.speed * 5 cells/sec (speed 5 → 25 cells/sec ≈ 2.5m/sec)
+      const maxSpeed = species.speed * 5;
+      const curSpeed = Math.sqrt(
         agent.velocity.x * agent.velocity.x + agent.velocity.y * agent.velocity.y,
       );
-      if (speed > species.speed) {
-        const scale = species.speed / speed;
+      if (curSpeed > maxSpeed) {
+        const scale = maxSpeed / curSpeed;
         agent.velocity.x *= scale;
         agent.velocity.y *= scale;
       }
