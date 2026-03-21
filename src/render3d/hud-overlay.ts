@@ -10,6 +10,7 @@ import { LOCATIONS } from '../data/locations';
 import type { FishForecast } from '../core/strategy';
 import type { FishingState, CaughtFish } from '../core/fishing';
 import type { SessionStatsData } from '../core/session-stats';
+import { getSunTimes, getMoonTimes, formatHour } from '../core/astronomy';
 
 /**
  * HUDOverlay — HTML-based heads-up display for the 3D fishing simulator.
@@ -74,6 +75,8 @@ export class HUDOverlay {
   private multtaeLine: HTMLElement;
   private timeLine: HTMLElement;
   private coordLine: HTMLElement;
+  private celestialLine: HTMLElement;
+  private activeLocationId = '';
 
   // Top-right mode badge
   private modeBadge: HTMLElement;
@@ -126,6 +129,9 @@ export class HUDOverlay {
     this.coordLine = this.createLine();
     this.coordLine.style.color = 'rgba(180,180,180,0.5)';
     this.coordLine.style.fontSize = '8px';
+    this.celestialLine = this.createLine();
+    this.celestialLine.style.color = 'rgba(180,180,180,0.5)';
+    this.celestialLine.style.fontSize = '8px';
     this.timeLine.style.color = '#ffee88';
 
     this.infoPanel.appendChild(this.weatherLine);
@@ -136,6 +142,7 @@ export class HUDOverlay {
     this.infoPanel.appendChild(this.multtaeLine);
     this.infoPanel.appendChild(this.timeLine);
     this.infoPanel.appendChild(this.coordLine);
+    this.infoPanel.appendChild(this.celestialLine);
     container.appendChild(this.infoPanel);
 
     // --- Top-center location selector ---
@@ -342,6 +349,7 @@ export class HUDOverlay {
 
   /** Highlight the active location and update coordinates display. */
   setActiveLocation(locationId: string): void {
+    this.activeLocationId = locationId;
     for (const child of Array.from(this.locationBar.children)) {
       const el = child as HTMLElement;
       const isActive = el.dataset.locationId === locationId;
@@ -403,6 +411,19 @@ export class HUDOverlay {
     const timeStr = `${pad2(simTime.hour)}:${pad2(simTime.minute)}`;
     const dateStr = `${simTime.year}-${pad2(simTime.month)}-${pad2(simTime.day)}`;
     this.timeLine.textContent = `${timeStr}  ${dateStr}`;
+
+    // Celestial rise/set times
+    if (this.activeLocationId) {
+      const loc = LOCATIONS.find(l => l.id === this.activeLocationId);
+      if (loc) {
+        const simDate = new Date(simTime.timestamp);
+        const sun = getSunTimes(simDate, loc.lat, loc.lng);
+        const moon = getMoonTimes(simDate, simTime.moonPhase, loc.lat, loc.lng);
+        this.celestialLine.textContent =
+          `\u2600 ${formatHour(sun.rise)}-${formatHour(sun.set)}  ` +
+          `\uD83C\uDF19 ${formatHour(moon.rise)}-${formatHour(moon.set)}`;
+      }
+    }
 
     // --- Mode badge ---
     if (viewMode === 'omniscient') {

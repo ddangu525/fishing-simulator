@@ -84,6 +84,72 @@ export function getSunPosition(
 }
 
 /**
+ * Calculate sunrise/sunset times for a given date and location.
+ * Returns hours in local solar time (0-24).
+ */
+export function getSunTimes(
+  date: Date,
+  lat: number = DEFAULT_LAT,
+  lng: number = DEFAULT_LNG,
+): { rise: number; set: number } {
+  const doy = dayOfYear(date);
+  const decl = solarDeclination(doy);
+  const latRad = lat * DEG;
+  const eot = equationOfTime(doy);
+  const solarNoonOffset = lng / 15;
+
+  // Hour angle at sunrise/sunset (altitude = 0)
+  // cos(H) = -tan(lat) * tan(decl)
+  const cosH = -Math.tan(latRad) * Math.tan(decl);
+  if (cosH < -1) return { rise: 0, set: 24 }; // midnight sun
+  if (cosH > 1) return { rise: 12, set: 12 }; // polar night
+
+  const H = Math.acos(cosH) / DEG; // degrees
+  const solarNoon = 12 - eot / 60;
+
+  // Convert from solar time to local time
+  const utcNoon = solarNoon - solarNoonOffset;
+  const tzOffset = date.getTimezoneOffset() / -60; // local TZ hours ahead of UTC
+
+  const rise = utcNoon - H / 15 + tzOffset;
+  const set = utcNoon + H / 15 + tzOffset;
+
+  return { rise: Math.max(0, Math.min(24, rise)), set: Math.max(0, Math.min(24, set)) };
+}
+
+/**
+ * Calculate moonrise/moonset times (simplified).
+ * Based on moon phase offset from sun times.
+ */
+export function getMoonTimes(
+  date: Date,
+  moonPhase: number,
+  lat: number = DEFAULT_LAT,
+  lng: number = DEFAULT_LNG,
+): { rise: number; set: number } {
+  // Moon rises ~50 min later each day. Full moon rises at sunset.
+  const sunTimes = getSunTimes(date, lat, lng);
+  const phaseOffset = moonPhase * 24; // hours offset from sun
+
+  let rise = (sunTimes.rise + phaseOffset) % 24;
+  let set = (rise + 12) % 24; // ~12h visibility
+
+  if (rise < 0) rise += 24;
+  if (set < 0) set += 24;
+
+  return { rise, set };
+}
+
+/**
+ * Format hour (decimal) to HH:MM string.
+ */
+export function formatHour(h: number): string {
+  const hours = Math.floor(h) % 24;
+  const minutes = Math.round((h - Math.floor(h)) * 60);
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
+/**
  * Calculate moon position (simplified).
  *
  * Uses the moon phase to offset from the sun's position.

@@ -343,43 +343,66 @@ export class SkySystem {
   // Lighting
   // ---------------------------------------------------------------------------
 
-  private updateLighting(hour: number, weatherClass: string, moonPhase = 0): void {
-    const sunIntensity = this.getSunIntensity(hour);
-    const ambientIntensity = this.getAmbientIntensity(hour);
+  private updateLighting(_hour: number, weatherClass: string, moonPhase = 0): void {
+    const sunAlt = this.lastSunAltNorm; // 0 (horizon) to 1 (zenith)
+    const sunUp = sunAlt > 0;
 
-    // Weather dimming factor
+    // --- Sun directional light ---
+    // Base intensity scales with altitude: 3.0 at zenith, 1.0 at horizon
+    const baseSunIntensity = sunUp ? 1.0 + sunAlt * 2.0 : 0;
+
+    // Weather dimming — clouds block direct sunlight
     let weatherDim = 1.0;
     switch (weatherClass) {
-      case 'cloudy': weatherDim = 0.6; break;
-      case 'rainy':  weatherDim = 0.35; break;
-      case 'storm':  weatherDim = 0.2; break;
-      case 'typhoon': weatherDim = 0.15; break;
+      case 'cloudy':  weatherDim = 0.65; break;
+      case 'rainy':   weatherDim = 0.4;  break;
+      case 'storm':   weatherDim = 0.2;  break;
+      case 'typhoon': weatherDim = 0.1;  break;
     }
 
-    this.sunLight.intensity = sunIntensity * weatherDim;
+    this.sunLight.intensity = baseSunIntensity * weatherDim;
 
-    // At night, moonlight adds to ambient (brighter on full moon)
-    const isNight = hour >= 18 || hour < 6;
-    const moonIllumination = Math.sin(moonPhase * Math.PI);
-    const moonAmbientBoost = isNight ? moonIllumination * 0.1 : 0;
-    this.ambientLight.intensity = (ambientIntensity + moonAmbientBoost) * weatherDim;
-
-    // Sun light color: warm at low elevation, white at peak
-    const elevation = this.lastSunAltNorm;
-    if (elevation < 0.3 && elevation > 0) {
-      this.sunLight.color.setHex(0xffaa66);
+    // Sun color: warm orange at low angles, bright white at peak
+    if (sunAlt < 0.25 && sunUp) {
+      this.sunLight.color.setHex(0xffaa55);
+    } else if (sunAlt < 0.5 && sunUp) {
+      this.sunLight.color.setHex(0xffd899);
     } else {
       this.sunLight.color.setHex(0xffffff);
     }
 
-    // Ambient color: cool blue at night, warm white during day
-    if (hour < 5 || hour >= 20) {
-      const nightColor = moonIllumination > 0.5 ? 0x304060 : 0x252840;
-      this.ambientLight.color.setHex(nightColor);
-    } else if (hour < 7 || hour >= 17) {
-      this.ambientLight.color.setHex(0x907060); // warm twilight
+    // --- Ambient light ---
+    // Ambient represents skylight (scattered light from entire sky dome)
+    // Clouds INCREASE ambient slightly (diffuse scattering) while reducing direct sun
+    const cloudAmbientBoost = weatherClass === 'cloudy' ? 0.15
+      : weatherClass === 'rainy' ? 0.1 : 0;
+
+    let ambientBase: number;
+    if (!sunUp) {
+      // Night: low ambient
+      ambientBase = 0.35;
+    } else if (sunAlt < 0.2) {
+      // Twilight: medium
+      ambientBase = 0.5 + sunAlt * 2.0;
     } else {
-      this.ambientLight.color.setHex(0x90a0b0); // bright daylight ambient
+      // Daytime: bright, barely changes with sun angle
+      ambientBase = 0.9;
+    }
+
+    const isNight = !sunUp;
+    const moonIllumination = Math.sin(moonPhase * Math.PI);
+    const moonBoost = isNight ? moonIllumination * 0.15 : 0;
+
+    this.ambientLight.intensity = (ambientBase + cloudAmbientBoost + moonBoost) * Math.max(0.3, weatherDim);
+
+    // Ambient color: cool blue night, warm twilight, neutral bright day
+    if (isNight) {
+      const nightColor = moonIllumination > 0.5 ? 0x354565 : 0x252840;
+      this.ambientLight.color.setHex(nightColor);
+    } else if (sunAlt < 0.2) {
+      this.ambientLight.color.setHex(0xa08060); // warm golden twilight
+    } else {
+      this.ambientLight.color.setHex(0xa0b0c0); // bright neutral daylight
     }
   }
 
