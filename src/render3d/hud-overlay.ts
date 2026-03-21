@@ -418,6 +418,13 @@ export class HUDOverlay {
         case 4: d.setMinutes(d.getMinutes() + delta); break;
       }
 
+      // Immediately update display with new values
+      this.timeSegments[0].textContent = String(d.getFullYear());
+      this.timeSegments[1].textContent = pad2(d.getMonth() + 1);
+      this.timeSegments[2].textContent = pad2(d.getDate());
+      this.timeSegments[3].textContent = pad2(d.getHours());
+      this.timeSegments[4].textContent = pad2(d.getMinutes());
+
       if (this.onTimeChange) this.onTimeChange(d);
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
@@ -516,15 +523,13 @@ export class HUDOverlay {
       : `${tidal.multtae}\uBB3C`;
     this.multtaeLine.textContent = `\uD83D\uDD04 \uBB3C\uB54C ${multtaeStr}`;
 
-    // Time + date — update segments (don't overwrite textContent if editing)
+    // Time + date — always update segments to reflect current sim time
     this.currentSimTime = simTime;
-    if (!this.editingTime) {
-      this.timeSegments[0].textContent = String(simTime.year);
-      this.timeSegments[1].textContent = pad2(simTime.month);
-      this.timeSegments[2].textContent = pad2(simTime.day);
-      this.timeSegments[3].textContent = pad2(simTime.hour);
-      this.timeSegments[4].textContent = pad2(simTime.minute);
-    }
+    this.timeSegments[0].textContent = String(simTime.year);
+    this.timeSegments[1].textContent = pad2(simTime.month);
+    this.timeSegments[2].textContent = pad2(simTime.day);
+    this.timeSegments[3].textContent = pad2(simTime.hour);
+    this.timeSegments[4].textContent = pad2(simTime.minute);
 
     // Celestial rise/set times
     if (this.activeLocationId) {
