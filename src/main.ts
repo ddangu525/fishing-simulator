@@ -116,7 +116,7 @@ function rebuildFish(): void {
     const species = getSpecies(agent.speciesId);
     if (!species || !species.mobile) continue;
     const color = FISH_PALETTE[agent.speciesId] ?? 0x6688AA;
-    const size = 0.4 + (species.speed / 10) * 0.8;
+    const size = 0.8 + (species.speed / 10) * 1.2;
     const mesh = fishBuilder.createFish(color, size);
     scene.add(mesh);
     fishMeshes.push({ mesh, agent });

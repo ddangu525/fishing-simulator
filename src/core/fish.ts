@@ -141,6 +141,27 @@ export class AgentSystem {
         steerX += (Math.random() - 0.5) * species.speed * 0.4;
         steerY += (Math.random() - 0.5) * species.speed * 0.2;
 
+        // Terrain attraction: steer toward preferred terrain (reefs/rocky areas)
+        // Sample terrain at 4 cardinal directions and steer toward shallower spots
+        if (species.preferredTerrain.includes('reef') || species.preferredTerrain.includes('rocky') || species.preferredTerrain.includes('crevice')) {
+          const sampleDist = species.sensingRadius * 3;
+          let bestDx = 0, bestDy = 0;
+          let shallowest = -999;
+          for (const [sdx, sdy] of [[sampleDist, 0], [-sampleDist, 0], [0, sampleDist], [0, -sampleDist]]) {
+            const sx = Math.min(W - 1, Math.max(0, Math.floor(agent.position.x + sdx)));
+            const sy = Math.min(H - 1, Math.max(0, Math.floor(agent.position.y + sdy)));
+            const d = this.terrain.getDepth(sx, sy);
+            if (d > shallowest && d < 0) { // shallow underwater = reef
+              shallowest = d;
+              bestDx = sdx; bestDy = sdy;
+            }
+          }
+          if (shallowest > -10) { // reef nearby (shallower than 10m)
+            steerX += bestDx * 0.003;
+            steerY += bestDy * 0.003;
+          }
+        }
+
         // Current influence from velocity field
         const ix = Math.min(W - 1, Math.max(0, Math.floor(agent.position.x)));
         const iy = Math.min(H - 1, Math.max(0, Math.floor(agent.position.y)));
@@ -165,6 +186,11 @@ export class AgentSystem {
       // Integrate position
       agent.position.x += agent.velocity.x * dt;
       agent.position.y += agent.velocity.y * dt;
+
+      // Depth variation: gentle vertical wander within species range
+      const depthWander = (Math.random() - 0.5) * species.speed * 0.1 * dt;
+      agent.position.z += depthWander;
+      agent.position.z = Math.max(-species.depthMax, Math.min(-species.depthMin, agent.position.z));
 
       // Boundary bounce (clamp and reflect)
       if (agent.position.x < 0) {
