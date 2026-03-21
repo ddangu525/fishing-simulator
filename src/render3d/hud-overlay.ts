@@ -7,6 +7,9 @@ import type {
 } from '../core/types';
 import { WeatherClass } from '../core/types';
 import { LOCATIONS } from '../data/locations';
+import type { FishForecast } from '../core/strategy';
+import type { FishingState, CaughtFish } from '../core/fishing';
+import type { SessionStatsData } from '../core/session-stats';
 
 /**
  * HUDOverlay — HTML-based heads-up display for the 3D fishing simulator.
@@ -70,6 +73,7 @@ export class HUDOverlay {
   private lunarLine: HTMLElement;
   private multtaeLine: HTMLElement;
   private timeLine: HTMLElement;
+  private coordLine: HTMLElement;
 
   // Top-right mode badge
   private modeBadge: HTMLElement;
@@ -87,6 +91,15 @@ export class HUDOverlay {
 
   // Bottom-right keyboard help
   private helpPanel: HTMLElement;
+
+  // Right-side strategy panel (F key)
+  private strategyPanel: HTMLElement;
+
+  // Top-right session stats panel (I key)
+  private statsPanel: HTMLElement;
+
+  // Bottom-center fishing status panel
+  private fishingPanel: HTMLElement;
 
   // Callbacks
   private onSpeedChange: ((speed: SpeedMultiplier) => void) | null = null;
@@ -110,6 +123,9 @@ export class HUDOverlay {
     this.lunarLine = this.createLine();
     this.multtaeLine = this.createLine();
     this.timeLine = this.createLine();
+    this.coordLine = this.createLine();
+    this.coordLine.style.color = 'rgba(180,180,180,0.5)';
+    this.coordLine.style.fontSize = '8px';
     this.timeLine.style.color = '#ffee88';
 
     this.infoPanel.appendChild(this.weatherLine);
@@ -119,6 +135,7 @@ export class HUDOverlay {
     this.infoPanel.appendChild(this.lunarLine);
     this.infoPanel.appendChild(this.multtaeLine);
     this.infoPanel.appendChild(this.timeLine);
+    this.infoPanel.appendChild(this.coordLine);
     container.appendChild(this.infoPanel);
 
     // --- Top-center location selector ---
@@ -168,6 +185,18 @@ export class HUDOverlay {
       display: 'none',
     });
     container.appendChild(this.modeBadge);
+
+    // --- Top-right session stats panel (I key toggle) ---
+    this.statsPanel = this.createPanel();
+    Object.assign(this.statsPanel.style, {
+      position: 'absolute',
+      top: '40px',
+      right: '8px',
+      padding: '8px',
+      minWidth: '160px',
+      display: 'none',
+    });
+    container.appendChild(this.statsPanel);
 
     // --- Bottom-center speed bar ---
     this.speedBar = this.createPanel();
@@ -226,14 +255,20 @@ export class HUDOverlay {
       color: 'rgba(200,200,200,0.5)',
     });
     const keys = [
-      ['1-4', '속도'],
-      ['Space', '일시정지'],
-      ['Tab', '투시 모드'],
-      ['L', '랜턴 (밝기 조절)'],
-      ['R', '카메라 리셋'],
-      ['드래그', '카메라 회전'],
-      ['우클릭 드래그', '카메라 이동'],
-      ['스크롤', '줌'],
+      ['1-4', '\uC18D\uB3C4'],
+      ['Space', '\uC77C\uC2DC\uC815\uC9C0 / \uCC54\uC9C8 / \uB9B4\uB9C1'],
+      ['C', '\uCE90\uC2A4\uD2B8'],
+      ['Esc', '\uB09A\uC2DC \uCDE8\uC18C'],
+      ['Tab', '\uD22C\uC2DC \uBAA8\uB4DC'],
+      ['E', '\uC5B4\uC885 \uB3C4\uAC10'],
+      ['F', '\uB09A\uC2DC \uC804\uB7B5'],
+      ['I', '\uC138\uC158 \uD1B5\uACC4'],
+      ['L', '\uB79C\uD134 (\uBC1D\uAE30 \uC870\uC808)'],
+      ['M', '\uC74C\uC18C\uAC70'],
+      ['R', '\uCE74\uBA54\uB77C \uB9AC\uC14B'],
+      ['\uB4DC\uB798\uADF8', '\uCE74\uBA54\uB77C \uD68C\uC804'],
+      ['\uC6B0\uD074\uB9AD \uB4DC\uB798\uADF8', '\uCE74\uBA54\uB77C \uC774\uB3D9'],
+      ['\uC2A4\uD06C\uB864', '\uC90C'],
     ];
     for (const [key, desc] of keys) {
       const row = document.createElement('div');
@@ -261,6 +296,34 @@ export class HUDOverlay {
       overflowY: 'auto',
     });
     container.appendChild(this.legendPanel);
+
+    // --- Right-side strategy panel (F key toggle) ---
+    this.strategyPanel = this.createPanel();
+    Object.assign(this.strategyPanel.style, {
+      position: 'absolute',
+      right: '8px',
+      top: '60px',
+      display: 'none',
+      maxHeight: '350px',
+      overflowY: 'auto',
+      padding: '8px',
+      width: '200px',
+    });
+    container.appendChild(this.strategyPanel);
+
+    // --- Bottom-center fishing status panel ---
+    this.fishingPanel = this.createPanel();
+    Object.assign(this.fishingPanel.style, {
+      position: 'absolute',
+      bottom: '50px',
+      left: '50%',
+      transform: 'translateX(-50%)',
+      display: 'none',
+      padding: '8px 16px',
+      minWidth: '220px',
+      pointerEvents: 'none',
+    });
+    container.appendChild(this.fishingPanel);
   }
 
   // ---------------------------------------------------------------------------
@@ -277,13 +340,18 @@ export class HUDOverlay {
     this.onLocationChange = cb;
   }
 
-  /** Highlight the active location in the location bar. */
+  /** Highlight the active location and update coordinates display. */
   setActiveLocation(locationId: string): void {
     for (const child of Array.from(this.locationBar.children)) {
       const el = child as HTMLElement;
       const isActive = el.dataset.locationId === locationId;
       el.style.color = isActive ? '#ffee44' : 'rgba(200,200,200,0.7)';
       el.style.background = isActive ? 'rgba(255,238,68,0.15)' : 'transparent';
+    }
+    // Update coordinate display
+    const loc = LOCATIONS.find(l => l.id === locationId);
+    if (loc) {
+      this.coordLine.textContent = `\uD83D\uDCCD ${loc.lat.toFixed(2)}\u00B0N ${loc.lng.toFixed(2)}\u00B0E`;
     }
   }
 
@@ -382,6 +450,148 @@ export class HUDOverlay {
       row.appendChild(dot);
       row.appendChild(label);
       this.legendPanel.appendChild(row);
+    }
+  }
+
+  /** Update the strategy panel (toggled by F key). */
+  updateStrategy(forecasts: FishForecast[], visible: boolean): void {
+    if (!visible) {
+      this.strategyPanel.style.display = 'none';
+      return;
+    }
+    // Clear children
+    while (this.strategyPanel.firstChild) {
+      this.strategyPanel.removeChild(this.strategyPanel.firstChild);
+    }
+    this.strategyPanel.style.display = 'block';
+
+    // Title
+    const title = document.createElement('div');
+    title.textContent = '🎣 낚시 전략';
+    title.style.cssText = 'font-weight:bold;font-size:11px;color:#ffee88;margin-bottom:6px;white-space:nowrap;';
+    this.strategyPanel.appendChild(title);
+
+    // Show top 10 with score > 0
+    const top = forecasts.filter(f => f.score > 0).slice(0, 10);
+    for (const forecast of top) {
+      const row = document.createElement('div');
+      row.style.cssText = 'padding:2px 0;border-bottom:1px solid rgba(255,255,255,0.08);';
+
+      // Star rating (5 stars based on score/20)
+      const starCount = Math.round(forecast.score / 20);
+      const stars = '★'.repeat(starCount) + '☆'.repeat(5 - starCount);
+      const starSpan = document.createElement('span');
+      starSpan.textContent = stars;
+      starSpan.style.cssText = 'color:#ffcc44;font-size:9px;letter-spacing:1px;';
+
+      // Name + score
+      const nameLine = document.createElement('div');
+      nameLine.style.cssText = 'display:flex;justify-content:space-between;align-items:center;';
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = forecast.nameKo;
+      nameSpan.style.cssText = 'font-size:10px;color:#e0e0e0;';
+      const scoreSpan = document.createElement('span');
+      scoreSpan.textContent = String(forecast.score);
+      scoreSpan.style.cssText = 'font-size:10px;color:#88ddff;margin-left:4px;';
+      nameLine.appendChild(nameSpan);
+      nameLine.appendChild(scoreSpan);
+
+      // Factors
+      const factorsSpan = document.createElement('div');
+      factorsSpan.textContent = forecast.factors.join(' · ');
+      factorsSpan.style.cssText = 'font-size:8px;color:rgba(200,200,200,0.55);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+
+      row.appendChild(starSpan);
+      row.appendChild(nameLine);
+      row.appendChild(factorsSpan);
+      this.strategyPanel.appendChild(row);
+    }
+  }
+
+  /** Update the fishing status panel. */
+  updateFishing(state: FishingState, tension: number, progress: number, timer: number, caught: CaughtFish | null): void {
+    if (state === 'idle') {
+      this.fishingPanel.style.display = 'none';
+      return;
+    }
+    this.fishingPanel.style.display = 'block';
+    while (this.fishingPanel.firstChild) this.fishingPanel.removeChild(this.fishingPanel.firstChild);
+
+    const line = (text: string, color = '#e0e0e0') => {
+      const el = document.createElement('div');
+      el.textContent = text;
+      el.style.cssText = `color:${color};text-align:center;padding:2px 0;`;
+      this.fishingPanel.appendChild(el);
+    };
+
+    switch (state) {
+      case 'casting': line('\uCE90\uC2A4\uD305...'); break;
+      case 'waiting': line(`\uC785\uC9C8 \uB300\uAE30 \uC911... ${Math.floor(timer)}\uCD08`); break;
+      case 'nibble':
+        line('\uD83D\uDD34 \uC785\uC9C8!! Space\uB85C \uCC54\uC9C8!', '#ff4444');
+        // Blinking effect
+        this.fishingPanel.style.background = Math.floor(Date.now() / 200) % 2 ? 'rgba(200,0,0,0.4)' : 'rgba(0,0,0,0.55)';
+        return; // skip default bg
+      case 'hooked': line('\uAC78\uB838\uB2E4!', '#ffaa44'); break;
+      case 'fighting': {
+        line('\uD83C\uDFA3 \uD30C\uC774\uD305!', '#ffee44');
+        // Tension bar
+        const tensionBar = document.createElement('div');
+        tensionBar.style.cssText = 'width:200px;height:8px;background:rgba(255,255,255,0.2);border-radius:4px;margin:4px auto;overflow:hidden;';
+        const tensionFill = document.createElement('div');
+        const tensionColor = tension > 0.8 ? '#ff4444' : tension > 0.6 ? '#ffaa44' : '#44dd44';
+        tensionFill.style.cssText = `width:${tension*100}%;height:100%;background:${tensionColor};border-radius:4px;transition:width 0.1s;`;
+        tensionBar.appendChild(tensionFill);
+        this.fishingPanel.appendChild(tensionBar);
+        line(`\uC7A5\uB825: ${Math.round(tension*100)}%`, tension > 0.8 ? '#ff4444' : '#aaaaaa');
+        // Progress bar
+        const progBar = document.createElement('div');
+        progBar.style.cssText = 'width:200px;height:8px;background:rgba(255,255,255,0.2);border-radius:4px;margin:4px auto;overflow:hidden;';
+        const progFill = document.createElement('div');
+        progFill.style.cssText = `width:${progress*100}%;height:100%;background:#44aaff;border-radius:4px;transition:width 0.1s;`;
+        progBar.appendChild(progFill);
+        this.fishingPanel.appendChild(progBar);
+        line(`\uC9C4\uD589: ${Math.round(progress*100)}%`);
+        line('Space \uD640\uB4DC: \uB9B4\uB9C1 | \uB193\uAE30: \uC904 \uD480\uAE30', 'rgba(200,200,200,0.5)');
+        break;
+      }
+      case 'landing': line('\uB79C\uB529 \uC911...', '#44dd44'); break;
+      case 'caught':
+        if (caught) {
+          line('\uD83C\uDF89 \uC7A1\uC558\uB2E4!', '#ffee44');
+          line(`${caught.nameKo}`, '#ffffff');
+          line(`${caught.length}cm / ${caught.weight}kg`, '#aaddff');
+        }
+        break;
+      case 'escaped': line('\uB193\uCCE4\uC2B5\uB2C8\uB2E4...', '#ff6666'); break;
+    }
+    this.fishingPanel.style.background = 'rgba(0,0,0,0.55)';
+  }
+
+  /** Update the session stats panel (toggled by I key). */
+  updateStats(stats: SessionStatsData, hitRate: number, visible: boolean): void {
+    if (!visible) {
+      this.statsPanel.style.display = 'none';
+      return;
+    }
+    this.statsPanel.style.display = 'block';
+    while (this.statsPanel.firstChild) this.statsPanel.removeChild(this.statsPanel.firstChild);
+
+    const line = (text: string, color = '#e0e0e0') => {
+      const el = document.createElement('div');
+      el.textContent = text;
+      el.style.cssText = `padding:1px 0;white-space:nowrap;line-height:14px;color:${color};`;
+      this.statsPanel.appendChild(el);
+    };
+
+    line('\uD83C\uDFA3 \uC138\uC158 \uD1B5\uACC4', '#ffee44');
+    line(`\uCE90\uC2A4\uD2B8: ${stats.castCount}\uD68C`);
+    line(`\uC785\uC9C8: ${stats.biteCount}\uD68C`);
+    line(`\uC7A1\uC74C: ${stats.catchCount}\uB9C8\uB9AC (${stats.totalWeight}kg)`);
+    line(`\uB193\uCE68: ${stats.escapeCount}\uD68C`);
+    line(`\uC801\uC911\uB960: ${hitRate}%`, hitRate > 30 ? '#44dd44' : '#aaaaaa');
+    if (stats.biggestFish) {
+      line(`\uCD5C\uB300\uC5B4: ${stats.biggestFish.nameKo} ${stats.biggestFish.length}cm`, '#44aaff');
     }
   }
 

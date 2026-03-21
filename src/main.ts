@@ -12,8 +12,16 @@ import { SkySystem } from './render3d/sky-system';
 import { WeatherFX } from './render3d/weather-fx';
 import { HUDOverlay, LegendEntry } from './render3d/hud-overlay';
 import { CompassOverlay } from './render3d/compass';
+import { SoundSystem } from './audio/sound-system';
+import { SurfaceActivity } from './render3d/surface-activity';
 import { getSpecies } from './data/fish-species';
-// Location data is used via simulation.getLocation() and HUD imports
+import { findFishermanPosition } from './data/locations';
+import { StrategyAnalyzer } from './core/strategy';
+import type { FishForecast } from './core/strategy';
+import { FishingSystem } from './core/fishing';
+import { CatchLog } from './core/catch-log';
+import { Encyclopedia } from './ui/encyclopedia';
+import { SessionStats } from './core/session-stats';
 
 // =============================================================================
 // DOM Setup
@@ -44,8 +52,18 @@ const camera = new THREE.PerspectiveCamera(
   500,
 );
 
-// Fisherman world position: grid x=73 → world x=23, rock surface y≈3
-const FM = new THREE.Vector3(23, 3, 0);
+// =============================================================================
+// Simulation (must be created before FM calculation)
+// =============================================================================
+
+const simulation = new Simulation();
+
+// Fisherman world position: calculated from terrain
+function computeFishermanPos(): THREE.Vector3 {
+  const pos = findFishermanPosition(simulation.getTerrain(), simulation.getLocation());
+  return new THREE.Vector3(pos.worldX, pos.worldY, pos.worldZ);
+}
+let FM = computeFishermanPos();
 
 // Initial camera: behind fisherman looking toward sea
 camera.position.set(FM.x + 8, FM.y + 8, FM.z + 15);
@@ -61,22 +79,19 @@ controls.maxPolarAngle = Math.PI * 0.42; // allow looking slightly upward to see
 controls.update();
 
 // =============================================================================
-// Simulation
-// =============================================================================
-
-const simulation = new Simulation();
-
-// =============================================================================
 // 3D World: terrain + water + fisherman + fish
 // =============================================================================
 
 // Terrain
 const terrainBuilder = new TerrainBuilder();
-let terrainGroup = terrainBuilder.build(simulation.getTerrain());
+let terrainGroup = terrainBuilder.build(simulation.getTerrain(), simulation.getLocation().rockColor);
 scene.add(terrainGroup);
 
 // Water (animated, weather-responsive)
 const waterSystem = new WaterSystem(scene);
+
+// Surface activity (splashes from near-surface fish)
+const surfaceActivity = new SurfaceActivity(scene);
 
 // Fisherman + equipment
 const fishermanBuilder = new FishermanBuilder();
@@ -92,6 +107,11 @@ scene.add(equipmentGroup);
 const { group: lanternGroup, light: lanternLight } = fishermanBuilder.buildLantern();
 lanternGroup.position.set(FM.x + 1.2, FM.y + 0, FM.z - 0.5);
 scene.add(lanternGroup);
+
+// Environment props (lighthouse, tetrapods, platform, bollard)
+let envGroup = fishermanBuilder.buildEnvironment(simulation.getLocation().envProps);
+envGroup.position.copy(FM);
+scene.add(envGroup);
 
 // Fish (created from simulation agents)
 const fishBuilder = new FishBuilder();
@@ -166,17 +186,52 @@ const weatherFX = new WeatherFX(scene);
 // =============================================================================
 
 const hudOverlay = new HUDOverlay(wrapper);
+const soundSystem = new SoundSystem();
+
+// =============================================================================
+// Fishing system
+// =============================================================================
+
+const catchLog = new CatchLog();
+const encyclopedia = new Encyclopedia(wrapper, catchLog);
+
+const fishingSystem = new FishingSystem();
+const sessionStats = new SessionStats();
+fishingSystem.setLocationId(simulation.getLocation().id);
+fishingSystem.onNibble = () => { soundSystem.playBite(); sessionStats.recordBite(); };
+fishingSystem.onCatch = (fish) => {
+  soundSystem.playCatch();
+  catchLog.add(fish);
+  sessionStats.recordCatch(fish);
+};
+fishingSystem.onEscape = () => { soundSystem.playSplash(); sessionStats.recordEscape(); };
+fishingSystem.onReel = () => soundSystem.playReel();
 hudOverlay.setSpeedChangeCallback((speed) => {
   simulation.setSpeed(speed);
 });
 
-/** Switch to a different fishing location — rebuilds terrain, fish, etc. */
+/** Switch to a different fishing location — rebuilds terrain, fish, and repositions fisherman. */
 function switchLocation(locationId: string): void {
   simulation.setLocation(locationId);
+  fishingSystem.setLocationId(locationId);
+  fishingSystem.cancel();
   // Rebuild terrain mesh
   scene.remove(terrainGroup);
-  terrainGroup = terrainBuilder.build(simulation.getTerrain());
+  terrainGroup = terrainBuilder.build(simulation.getTerrain(), simulation.getLocation().rockColor);
   scene.add(terrainGroup);
+  // Reposition fisherman + equipment + lantern + environment on new terrain
+  FM = computeFishermanPos();
+  fishermanGroup.position.copy(FM);
+  equipmentGroup.position.copy(FM);
+  lanternGroup.position.set(FM.x + 1.2, FM.y, FM.z - 0.5);
+  scene.remove(envGroup);
+  envGroup = fishermanBuilder.buildEnvironment(simulation.getLocation().envProps);
+  envGroup.position.copy(FM);
+  scene.add(envGroup);
+  // Reset camera to new fisherman position
+  camera.position.set(FM.x + 8, FM.y + 8, FM.z + 15);
+  controls.target.set(FM.x - 5, FM.y - 2, FM.z);
+  controls.update();
   // Rebuild fish
   rebuildFish();
 }
@@ -199,6 +254,11 @@ let legendFrameCounter = 0;
 const LANTERN_LEVELS = [0, 1.0, 2.5, 5.0]; // off, low, medium, high
 let lanternLevel = 0; // index into LANTERN_LEVELS
 
+const strategy = new StrategyAnalyzer();
+let showStrategy = false;
+let showStats = false;
+let strategyForecasts: FishForecast[] = [];
+
 // =============================================================================
 // Date picker initialization
 // =============================================================================
@@ -217,6 +277,9 @@ datePicker.addEventListener('change', () => {
 // =============================================================================
 
 document.addEventListener('keydown', (e: KeyboardEvent) => {
+  // Lazy-init AudioContext on first user gesture
+  soundSystem.init();
+
   switch (e.key) {
     case 'Tab':
       e.preventDefault();
@@ -235,9 +298,28 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
     case '4':
       simulation.setSpeed(100 as SpeedMultiplier);
       break;
-    case ' ':
+    case ' ': {
       e.preventDefault();
-      simulation.setPaused(!simulation.isPaused());
+      const fState = fishingSystem.getState();
+      if (fState === 'nibble') {
+        fishingSystem.strike();
+      } else if (fState === 'fighting') {
+        fishingSystem.setReeling(true);
+      } else if (fState === 'idle') {
+        simulation.setPaused(!simulation.isPaused());
+      }
+      break;
+    }
+    case 'c':
+    case 'C':
+      if (fishingSystem.getState() === 'idle') {
+        fishingSystem.cast(FM.x - 10, FM.z, GRID_WIDTH, GRID_HEIGHT);
+        sessionStats.recordCast();
+        soundSystem.playSplash();
+      }
+      break;
+    case 'Escape':
+      fishingSystem.cancel();
       break;
     case 'r':
     case 'R':
@@ -249,6 +331,24 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
     case 'L':
       lanternLevel = (lanternLevel + 1) % LANTERN_LEVELS.length;
       break;
+    case 'm':
+    case 'M':
+      soundSystem.toggle();
+      break;
+    case 'f':
+    case 'F':
+      showStrategy = !showStrategy;
+      break;
+    case 'e':
+    case 'E':
+      encyclopedia.toggle();
+      break;
+  }
+});
+
+document.addEventListener('keyup', (e: KeyboardEvent) => {
+  if (e.key === ' ') {
+    fishingSystem.setReeling(false);
   }
 });
 
@@ -294,6 +394,8 @@ function gameLoop(nowMs: number): void {
   skySystem.update(simDate, hour, weather.weatherClass, weather.windSpeed, simTime.moonPhase, loc.lat, loc.lng);
   weatherFX.update(dtSec, weather.weatherClass, weather.windSpeed, weather.waveHeight);
   waterSystem.update(nowMs / 1000, weather.windSpeed, weather.waveHeight, weather.weatherClass);
+  soundSystem.updateAmbient(weather.windSpeed, weather.waveHeight);
+  waterSystem.setWaterLevel(tidal.waterLevel);
 
   // Omniscient mode: make water more transparent
   if (viewMode === 'omniscient') {
@@ -338,6 +440,12 @@ function gameLoop(nowMs: number): void {
     }
   }
 
+  // --- Surface activity (splashes) ---
+  surfaceActivity.update(dtSec, nowMs / 1000, simulation.getAgents(), tidal.waterLevel, GRID_WIDTH, GRID_HEIGHT);
+
+  // --- Fishing system ---
+  fishingSystem.update(dtSec, simulation.getAgents(), simTime, weather, tidal, GRID_WIDTH, GRID_HEIGHT);
+
   // --- Camera update ---
   controls.update();
 
@@ -354,10 +462,19 @@ function gameLoop(nowMs: number): void {
     simulation.isPaused(),
   );
 
+  // --- Update fishing HUD ---
+  hudOverlay.updateFishing(
+    fishingSystem.getState(),
+    fishingSystem.getTension(),
+    fishingSystem.getFightProgress(),
+    fishingSystem.getStateTimer(),
+    fishingSystem.getCaughtFish(),
+  );
+
   // --- Update compass ---
   compassOverlay.update(camera);
 
-  // --- Update species legend (every ~60 frames for performance) ---
+  // --- Update species legend and strategy (every ~60 frames for performance) ---
   legendFrameCounter++;
   if (legendFrameCounter >= 60) {
     legendFrameCounter = 0;
@@ -379,7 +496,16 @@ function gameLoop(nowMs: number): void {
     }
     legendEntries.sort((a, b) => b.count - a.count);
     hudOverlay.updateLegend(legendEntries, viewMode);
+
+    // Compute strategy forecasts
+    strategyForecasts = strategy.analyze(simTime, weather, tidal, simulation.getLocation().id);
   }
+
+  // --- Update strategy HUD ---
+  hudOverlay.updateStrategy(strategyForecasts, showStrategy);
+
+  // --- Update session stats HUD ---
+  hudOverlay.updateStats(sessionStats.getData(), sessionStats.getHitRate(), showStats);
 
   requestAnimationFrame(gameLoop);
 }

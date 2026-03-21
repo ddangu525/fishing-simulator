@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { TerrainGrid } from '../core/terrain';
-import { GRID_WIDTH, GRID_HEIGHT, CELL_SIZE } from '../core/types';
+import { GRID_WIDTH, GRID_HEIGHT, CELL_SIZE, CellType } from '../core/types';
 
 /**
  * World coordinate mapping:
@@ -24,11 +24,12 @@ const SAMPLE_STEP_Z = GRID_HEIGHT / SEGMENTS_Z;  // ~20.8 cells per segment
 // Depth contour levels (meters below surface)
 const CONTOUR_DEPTHS = [-5, -10, -15, -20];
 
-// Vertex color palette
-const COLOR_ROCK = new THREE.Color(0x5a4030);       // earthy brown (above water)
+// Vertex color palette (defaults, rock color overridden per location)
+let COLOR_ROCK = new THREE.Color(0x5a4030);       // earthy brown (above water)
 const COLOR_SHALLOW = new THREE.Color(0x4a8a50);     // sandy green (0 to -3m)
 const COLOR_MID = new THREE.Color(0x2a6878);          // blue-green (-3 to -10m)
 const COLOR_DEEP = new THREE.Color(0x1a2848);         // dark blue (below -10m)
+const COLOR_SAND = new THREE.Color(0xa09060);         // sand yellow-brown
 const COLOR_CONTOUR = new THREE.Color(0x90c8e8);      // pale blue line
 
 /** Maps a grid x index [0, width) to world x [-50, +50]. */
@@ -41,12 +42,31 @@ function gridYToWorldZ(gy: number): number {
   return (gy / GRID_HEIGHT) * WORLD_DEPTH - WORLD_DEPTH / 2;
 }
 
-/** Picks a vertex color based on terrain depth. */
-function depthToColor(depth: number): THREE.Color {
-  if (depth > 0) return COLOR_ROCK;
-  if (depth > -3) return COLOR_SHALLOW;
-  if (depth > -10) return COLOR_MID;
-  return COLOR_DEEP;
+/** Picks a vertex color based on terrain depth and cell type, with smooth blending. */
+function depthToColor(depth: number, isSand: boolean): THREE.Color {
+  if (depth > 0) {
+    // Rock: add subtle variation based on height
+    const variation = Math.min(1, depth / 5) * 0.15;
+    return COLOR_ROCK.clone().offsetHSL(0, 0, variation);
+  }
+  if (isSand) {
+    // Sand gets slightly darker with depth
+    const darken = Math.min(1, Math.abs(depth) / 20) * 0.2;
+    return COLOR_SAND.clone().offsetHSL(0, 0, -darken);
+  }
+  // Smooth depth gradient instead of hard bands
+  const d = Math.abs(depth);
+  if (d < 3) {
+    const t = d / 3;
+    return COLOR_SHALLOW.clone().lerp(COLOR_MID, t);
+  }
+  if (d < 10) {
+    const t = (d - 3) / 7;
+    return COLOR_MID.clone().lerp(COLOR_DEEP, t);
+  }
+  // Very deep: slightly darker
+  const extraDark = Math.min(1, (d - 10) / 20) * 0.1;
+  return COLOR_DEEP.clone().offsetHSL(0, 0, -extraDark);
 }
 
 /**
@@ -62,7 +82,10 @@ export class TerrainBuilder {
    *   - A terrain mesh (MeshLambertMaterial, vertexColors, flatShading)
    *   - Depth contour lines at -5m, -10m, -15m, -20m
    */
-  build(terrain: TerrainGrid): THREE.Group {
+  build(terrain: TerrainGrid, rockColor?: number): THREE.Group {
+    if (rockColor !== undefined) {
+      COLOR_ROCK = new THREE.Color(rockColor);
+    }
     const group = new THREE.Group();
     group.name = 'terrain';
 
@@ -118,8 +141,9 @@ export class TerrainBuilder {
       // Set vertex Y to the quantized depth
       posAttr.setY(i, quantizedDepth);
 
-      // Assign vertex color based on depth
-      const color = depthToColor(rawDepth);
+      // Assign vertex color based on depth and cell type
+      const isSand = terrain.getCellType(clampedGx, clampedGz) === CellType.Sand;
+      const color = depthToColor(rawDepth, isSand);
       colors[i * 3] = color.r;
       colors[i * 3 + 1] = color.g;
       colors[i * 3 + 2] = color.b;

@@ -194,6 +194,229 @@ export class FishermanBuilder {
     return group;
   }
 
+  /**
+   * Build environment props specific to the fishing location.
+   * Props are positioned relative to FM (fisherman position).
+   */
+  buildEnvironment(props: Array<{ type: string; x: number; z: number; length?: number }>): THREE.Group {
+    const group = new THREE.Group();
+
+    for (const prop of props) {
+      switch (prop.type) {
+        case 'lighthouse':
+          this._buildLighthouse(group, prop.x, 0, prop.z);
+          break;
+        case 'tetrapod':
+          this._buildTetrapod(group, prop.x, -1.5, prop.z);
+          break;
+        case 'platform':
+          this._buildPlatform(group, prop.x, -0.3, prop.z);
+          break;
+        case 'bollard':
+          this._buildBollard(group, prop.x, 0, prop.z);
+          break;
+        case 'pier':
+          this._buildPier(group, prop.x, -0.5, prop.z, prop.length ?? 5);
+          break;
+        case 'rock_pile':
+          this._buildRockPile(group, prop.x, -0.5, prop.z);
+          break;
+      }
+    }
+
+    return group;
+  }
+
+  // -----------------------------------------------------------------------
+  // Environment builders (private)
+  // -----------------------------------------------------------------------
+
+  private _buildLighthouse(parent: THREE.Group, x: number, y: number, z: number): void {
+    // Base (wider cylinder)
+    const baseMat = this._mat(0xddddcc);
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.2, 1.5, 1.5, 6),
+      baseMat,
+    );
+    base.position.set(x, y + 0.75, z);
+    parent.add(base);
+
+    // Tower
+    const towerMat = this._mat(0xeeeeee);
+    const tower = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.7, 1.0, 6, 6),
+      towerMat,
+    );
+    tower.position.set(x, y + 4.5, z);
+    parent.add(tower);
+
+    // Red stripe band
+    const stripeMat = this._mat(0xcc3333);
+    const stripe = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.75, 0.8, 0.8, 6),
+      stripeMat,
+    );
+    stripe.position.set(x, y + 5.5, z);
+    parent.add(stripe);
+
+    // Lantern room (top)
+    const roomMat = this._mat(0x333333);
+    const room = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.9, 0.7, 1.2, 6),
+      roomMat,
+    );
+    room.position.set(x, y + 8, z);
+    parent.add(room);
+
+    // Light (yellow glass)
+    const lightMat = new THREE.MeshBasicMaterial({ color: 0xffee88 });
+    const lightMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.4, 6, 4),
+      lightMat,
+    );
+    lightMesh.position.set(x, y + 8, z);
+    parent.add(lightMesh);
+
+    // Roof (cone)
+    const roofMat = this._mat(0x444444);
+    const roof = new THREE.Mesh(
+      new THREE.ConeGeometry(1.0, 1.0, 6),
+      roofMat,
+    );
+    roof.position.set(x, y + 9, z);
+    parent.add(roof);
+  }
+
+  private _buildTetrapod(parent: THREE.Group, x: number, y: number, z: number): void {
+    // Simplified tetrapod: 4 legs from center
+    const mat = this._mat(0x888888);
+    const legLength = 1.2;
+    const legRadius = 0.15;
+
+    // Center hub
+    const hub = new THREE.Mesh(
+      new THREE.SphereGeometry(0.25, 4, 3),
+      mat,
+    );
+    hub.position.set(x, y + legLength * 0.5, z);
+    parent.add(hub);
+
+    // 4 legs pointing in tetrahedral directions
+    const dirs = [
+      { dx: 1, dy: -0.5, dz: 0 },
+      { dx: -0.5, dy: -0.5, dz: 0.87 },
+      { dx: -0.5, dy: -0.5, dz: -0.87 },
+      { dx: 0, dy: 1, dz: 0 },
+    ];
+    for (const d of dirs) {
+      const leg = new THREE.Mesh(
+        new THREE.CylinderGeometry(legRadius, legRadius * 1.5, legLength, 4),
+        mat,
+      );
+      leg.position.set(
+        x + d.dx * legLength * 0.4,
+        y + legLength * 0.5 + d.dy * legLength * 0.4,
+        z + d.dz * legLength * 0.4,
+      );
+      // Point leg outward
+      leg.lookAt(
+        x + d.dx * legLength,
+        y + legLength * 0.5 + d.dy * legLength,
+        z + d.dz * legLength,
+      );
+      leg.rotateX(Math.PI / 2);
+      parent.add(leg);
+    }
+  }
+
+  private _buildPlatform(parent: THREE.Group, x: number, y: number, z: number): void {
+    // Flat rock / fishing platform — irregular shape
+    const mat = this._mat(0x5a5a50);
+    const platform = new THREE.Mesh(
+      new THREE.BoxGeometry(3, 0.3, 2.5),
+      mat,
+    );
+    platform.position.set(x, y + 0.15, z);
+    platform.rotation.y = 0.15; // slightly angled
+    parent.add(platform);
+
+    // Small step
+    const stepMat = this._mat(0x4a4a42);
+    const step = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 0.2, 1),
+      stepMat,
+    );
+    step.position.set(x + 1.2, y + 0.35, z);
+    parent.add(step);
+  }
+
+  private _buildBollard(parent: THREE.Group, x: number, y: number, z: number): void {
+    // Mooring bollard (계선주)
+    const mat = this._mat(0x444444);
+    const post = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.15, 0.8, 6),
+      mat,
+    );
+    post.position.set(x, y + 0.4, z);
+    parent.add(post);
+
+    // Top cap
+    const cap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.2, 0.12, 0.15, 6),
+      mat,
+    );
+    cap.position.set(x, y + 0.85, z);
+    parent.add(cap);
+  }
+
+  private _buildPier(parent: THREE.Group, x: number, y: number, z: number, length: number): void {
+    // Simple wooden pier extending toward sea (-x direction)
+    const plankMat = this._mat(0x6a5030);
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(length, 0.15, 1.8),
+      plankMat,
+    );
+    deck.position.set(x - length / 2, y + 0.6, z);
+    parent.add(deck);
+
+    // Support posts
+    const postMat = this._mat(0x4a3820);
+    for (let i = 0; i < Math.ceil(length / 2); i++) {
+      const post = new THREE.Mesh(
+        new THREE.BoxGeometry(0.2, 1.5, 0.2),
+        postMat,
+      );
+      post.position.set(x - i * 2, y - 0.1, z - 0.7);
+      parent.add(post);
+      const post2 = new THREE.Mesh(
+        new THREE.BoxGeometry(0.2, 1.5, 0.2),
+        postMat,
+      );
+      post2.position.set(x - i * 2, y - 0.1, z + 0.7);
+      parent.add(post2);
+    }
+  }
+
+  private _buildRockPile(parent: THREE.Group, x: number, y: number, z: number): void {
+    // Cluster of 3-5 natural-looking rocks
+    const mat = this._mat(0x555550);
+    const sizes = [
+      { sx: 0.8, sy: 0.6, sz: 0.7, dx: 0, dz: 0 },
+      { sx: 0.5, sy: 0.4, sz: 0.6, dx: 0.5, dz: 0.3 },
+      { sx: 0.6, sy: 0.5, sz: 0.5, dx: -0.3, dz: 0.4 },
+      { sx: 0.4, sy: 0.3, sz: 0.4, dx: 0.2, dz: -0.4 },
+    ];
+    for (const s of sizes) {
+      const rock = new THREE.Mesh(
+        new THREE.BoxGeometry(s.sx, s.sy, s.sz),
+        mat,
+      );
+      rock.position.set(x + s.dx, y + s.sy / 2, z + s.dz);
+      rock.rotation.y = Math.random() * 0.5;
+      parent.add(rock);
+    }
+  }
+
   // -----------------------------------------------------------------------
   // Equipment builders (private)
   // -----------------------------------------------------------------------

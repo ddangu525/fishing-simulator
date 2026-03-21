@@ -157,6 +157,11 @@ export class WaterSystem {
     this.material.opacity = opacity;
   }
 
+  /** Set the water surface Y position to match the tidal water level (±2m range). */
+  setWaterLevel(level: number): void {
+    this.mesh.position.y = level;
+  }
+
   /** Remove the water mesh from the scene. */
   dispose(scene: THREE.Scene): void {
     scene.remove(this.mesh);
