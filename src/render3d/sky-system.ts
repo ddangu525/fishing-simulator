@@ -103,7 +103,7 @@ export class SkySystem {
     this.sunGlowMesh.name = 'sun-glow';
     scene.add(this.sunGlowMesh);
 
-    // --- Moon (canvas texture for phase visualization) ---
+    // --- Moon (Sprite with canvas texture — always faces camera) ---
     this.moonCanvas = document.createElement('canvas');
     this.moonCanvas.width = 64;
     this.moonCanvas.height = 64;
@@ -112,13 +112,14 @@ export class SkySystem {
     this.moonTexture.minFilter = THREE.NearestFilter;
     this.moonTexture.magFilter = THREE.NearestFilter;
 
-    const moonGeom = new THREE.SphereGeometry(5, 16, 12);
-    const moonMat = new THREE.MeshBasicMaterial({
+    const moonSpriteMat = new THREE.SpriteMaterial({
       map: this.moonTexture,
       fog: false,
+      depthWrite: false,
     });
-    this.moonMesh = new THREE.Mesh(moonGeom, moonMat);
+    this.moonMesh = new THREE.Sprite(moonSpriteMat) as unknown as THREE.Mesh;
     this.moonMesh.name = 'moon';
+    this.moonMesh.scale.setScalar(10);
     this.moonMesh.visible = false;
     scene.add(this.moonMesh);
 
@@ -276,7 +277,7 @@ export class SkySystem {
       this.moonGlowMesh.position.copy(worldPos);
       this.moonLight.position.copy(worldPos);
 
-      this.moonMesh.scale.setScalar(1);
+      this.moonMesh.scale.setScalar(10);
 
       // Redraw moon phase texture (only when phase changes noticeably)
       const phaseKey = Math.round(moonPhase * 100);
@@ -285,9 +286,6 @@ export class SkySystem {
         this.drawMoonPhase(moonPhase);
         this.moonTexture.needsUpdate = true;
       }
-
-      // Make moon face the camera
-      this.moonMesh.lookAt(0, this.moonMesh.position.y, 0);
 
       const glowMat = this.moonGlowMesh.material as THREE.MeshBasicMaterial;
       glowMat.opacity = illumination * 0.2;
@@ -298,13 +296,6 @@ export class SkySystem {
     }
   }
 
-  /**
-   * Draw moon phase on canvas texture.
-   * Uses the classic terminator-line approach:
-   * - Draw bright circle (full moon)
-   * - Draw dark ellipse on one side (shadow)
-   * - Ellipse width varies with phase (0=full cover, 0.5=zero width)
-   */
   /**
    * Draw moon phase pixel-by-pixel on canvas.
    *

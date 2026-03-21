@@ -138,7 +138,9 @@ function rebuildFish(): void {
   fishMeshes.length = 0;
 
   const agents = simulation.getAgents();
-  const active = agents.filter(a => a.isActive && getSpecies(a.speciesId)?.mobile);
+  // Don't filter by isActive — create meshes for ALL mobile agents
+  // Visibility is controlled per-frame in the game loop
+  const active = agents.filter(a => getSpecies(a.speciesId)?.mobile);
 
   // Group by species, then sample proportionally (max 400 total)
   const MAX_MESHES = 400;
