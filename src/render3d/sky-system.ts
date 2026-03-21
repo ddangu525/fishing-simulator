@@ -294,7 +294,7 @@ export class SkySystem {
 
       // Direction: perpendicular to camera view, roughly east-west
       // Offset in world X direction (positive = east)
-      const shadowDir = isWaxing ? -1 : 1; // waxing: shadow on left(-x=west)
+      const shadowDir = isWaxing ? 1 : -1; // waxing: shadow covers right, lit on left
       this.moonShadow.position.copy(worldPos);
       this.moonShadow.position.x += shadowDir * shadowOffset;
       this.moonShadow.scale.setScalar(1);

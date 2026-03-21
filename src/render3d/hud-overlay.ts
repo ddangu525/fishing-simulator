@@ -78,6 +78,13 @@ export class HUDOverlay {
   private celestialLine: HTMLElement;
   private activeLocationId = '';
 
+  // Inline time editor
+  private timeSegments: HTMLElement[] = [];
+  private activeSegment = -1;
+  private editingTime = false;
+  onTimeChange: ((date: Date) => void) | null = null;
+  private currentSimTime: SimTime | null = null;
+
   // Top-right mode badge
   private modeBadge: HTMLElement;
 
@@ -126,25 +133,53 @@ export class HUDOverlay {
     this.lunarLine = this.createLine();
     this.multtaeLine = this.createLine();
     this.timeLine = this.createLine();
+    this.timeLine.style.color = '#ffee88';
+    this.timeLine.style.pointerEvents = 'auto';
+    this.timeLine.style.cursor = 'pointer';
+    this.timeLine.style.userSelect = 'none';
     this.coordLine = this.createLine();
     this.coordLine.style.color = 'rgba(180,180,180,0.5)';
     this.coordLine.style.fontSize = '8px';
     this.celestialLine = this.createLine();
     this.celestialLine.style.color = 'rgba(180,180,180,0.5)';
     this.celestialLine.style.fontSize = '8px';
-    this.timeLine.style.color = '#ffee88';
-    this.timeLine.style.cursor = 'pointer';
-    this.timeLine.style.pointerEvents = 'auto';
-    this.timeLine.title = '클릭하여 날짜/시간 변경';
-    this.timeLine.addEventListener('click', () => {
-      // Open the hidden date picker
-      const picker = document.getElementById('date-picker') as HTMLInputElement | null;
-      if (picker) {
-        picker.style.pointerEvents = 'auto';
-        picker.showPicker();
-        picker.style.pointerEvents = 'none';
+
+    // Build inline time editor segments: YYYY . MM . DD   HH : MM
+    this.timeSegments = [];
+    this.timeLine.style.display = 'flex';
+    this.timeLine.style.alignItems = 'center';
+    this.timeLine.style.gap = '0px';
+    this.timeLine.style.lineHeight = '14px';
+
+    const separators = ['.', '.', '  ', ':', ''];
+
+    for (let i = 0; i < 5; i++) {
+      const seg = document.createElement('span');
+      seg.dataset.segIndex = String(i);
+      seg.style.cssText = `
+        padding: 0 1px;
+        cursor: pointer;
+        border-radius: 2px;
+        font: 10px monospace;
+        color: #ffee88;
+      `;
+      seg.tabIndex = 0;
+      seg.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.selectTimeSegment(i);
+      });
+      seg.addEventListener('focus', () => this.selectTimeSegment(i));
+      seg.addEventListener('keydown', (e) => this.handleTimeKey(e));
+      this.timeSegments.push(seg);
+      this.timeLine.appendChild(seg);
+
+      if (separators[i]) {
+        const sep = document.createElement('span');
+        sep.textContent = separators[i];
+        sep.style.cssText = 'color:rgba(255,238,136,0.5);font:10px monospace;';
+        this.timeLine.appendChild(sep);
       }
-    });
+    }
 
     this.infoPanel.appendChild(this.weatherLine);
     this.infoPanel.appendChild(this.windLine);
@@ -350,6 +385,68 @@ export class HUDOverlay {
   // ---------------------------------------------------------------------------
 
   /** Register callback for when user clicks a speed button. */
+  // ---------------------------------------------------------------------------
+  // Inline time editor
+  // ---------------------------------------------------------------------------
+
+  private selectTimeSegment(index: number): void {
+    this.activeSegment = index;
+    this.editingTime = true;
+    // Highlight active segment
+    for (let i = 0; i < this.timeSegments.length; i++) {
+      this.timeSegments[i].style.background = i === index ? 'rgba(255,238,68,0.3)' : 'transparent';
+      this.timeSegments[i].style.color = i === index ? '#ffffff' : '#ffee88';
+    }
+    this.timeSegments[index].focus();
+  }
+
+  private handleTimeKey(e: KeyboardEvent): void {
+    if (this.activeSegment < 0 || !this.currentSimTime) return;
+    const st = this.currentSimTime;
+
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      e.stopPropagation();
+      const delta = e.key === 'ArrowUp' ? 1 : -1;
+      const d = new Date(st.timestamp);
+
+      switch (this.activeSegment) {
+        case 0: d.setFullYear(d.getFullYear() + delta); break;
+        case 1: d.setMonth(d.getMonth() + delta); break;
+        case 2: d.setDate(d.getDate() + delta); break;
+        case 3: d.setHours(d.getHours() + delta); break;
+        case 4: d.setMinutes(d.getMinutes() + delta); break;
+      }
+
+      if (this.onTimeChange) this.onTimeChange(d);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      if (this.activeSegment > 0) this.selectTimeSegment(this.activeSegment - 1);
+    } else if (e.key === 'ArrowRight' || e.key === 'Tab') {
+      e.preventDefault();
+      if (this.activeSegment < 4) this.selectTimeSegment(this.activeSegment + 1);
+    } else if (e.key === 'Escape' || e.key === 'Enter') {
+      e.preventDefault();
+      this.deselectTime();
+    }
+  }
+
+  private deselectTime(): void {
+    this.editingTime = false;
+    this.activeSegment = -1;
+    for (const seg of this.timeSegments) {
+      seg.style.background = 'transparent';
+      seg.style.color = '#ffee88';
+      seg.blur();
+    }
+  }
+
+  isEditingTime(): boolean { return this.editingTime; }
+
+  // ---------------------------------------------------------------------------
+  // Callbacks
+  // ---------------------------------------------------------------------------
+
   setSpeedChangeCallback(cb: (speed: SpeedMultiplier) => void): void {
     this.onSpeedChange = cb;
   }
@@ -419,10 +516,15 @@ export class HUDOverlay {
       : `${tidal.multtae}\uBB3C`;
     this.multtaeLine.textContent = `\uD83D\uDD04 \uBB3C\uB54C ${multtaeStr}`;
 
-    // Time + date
-    const timeStr = `${pad2(simTime.hour)}:${pad2(simTime.minute)}`;
-    const dateStr = `${simTime.year}-${pad2(simTime.month)}-${pad2(simTime.day)}`;
-    this.timeLine.textContent = `${timeStr}  ${dateStr}`;
+    // Time + date — update segments (don't overwrite textContent if editing)
+    this.currentSimTime = simTime;
+    if (!this.editingTime) {
+      this.timeSegments[0].textContent = String(simTime.year);
+      this.timeSegments[1].textContent = pad2(simTime.month);
+      this.timeSegments[2].textContent = pad2(simTime.day);
+      this.timeSegments[3].textContent = pad2(simTime.hour);
+      this.timeSegments[4].textContent = pad2(simTime.minute);
+    }
 
     // Celestial rise/set times
     if (this.activeLocationId) {

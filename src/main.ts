@@ -214,6 +214,9 @@ fishingSystem.onReel = () => soundSystem.playReel();
 hudOverlay.setSpeedChangeCallback((speed) => {
   simulation.setSpeed(speed);
 });
+hudOverlay.onTimeChange = (date) => {
+  simulation.setDate(date);
+};
 
 /** Switch to a different fishing location — rebuilds terrain, fish, and repositions fisherman. */
 function switchLocation(locationId: string): void {
@@ -284,6 +287,9 @@ datePicker.addEventListener('change', () => {
 document.addEventListener('keydown', (e: KeyboardEvent) => {
   // Lazy-init AudioContext on first user gesture
   soundSystem.init();
+
+  // Skip game keys while editing time in HUD
+  if (hudOverlay.isEditingTime()) return;
 
   switch (e.key) {
     case 'Tab':
