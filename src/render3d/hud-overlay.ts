@@ -335,6 +335,7 @@ export class HUDOverlay {
       ['E', '\uC5B4\uC885 \uB3C4\uAC10'],
       ['F', '\uB09A\uC2DC \uC804\uB7B5'],
       ['I', '\uC138\uC158 \uD1B5\uACC4'],
+      ['P', '\uC870\uD669 \uC608\uBCF4 (24h)'],
       ['L', '\uB79C\uD134 (\uBC1D\uAE30 \uC870\uC808)'],
       ['M', '\uC74C\uC18C\uAC70'],
       ['R', '\uCE74\uBA54\uB77C \uB9AC\uC14B'],
@@ -554,16 +555,17 @@ export class HUDOverlay {
     const lunarStr = `${simTime.lunarMonth}\uC6D4 ${simTime.lunarDay}\uC77C`;
     this.lunarLine.textContent = `\uD83C\uDF19 \uC74C\uB825 ${lunarStr}`;
 
-    // Multtae
-    const multtaeLabel = tidal.isSari
-      ? '\uC0AC\uB9AC'
-      : tidal.isJogeum
-        ? '\uC870\uAE08'
-        : '';
-    const multtaeStr = multtaeLabel
-      ? `${tidal.multtae}\uBB3C (\u0028${multtaeLabel}\u0029)`
-      : `${tidal.multtae}\uBB3C`;
-    this.multtaeLine.textContent = `\uD83D\uDD04 \uBB3C\uB54C ${multtaeStr}`;
+    // Multtae — color-coded: sari(red), jogeum(blue), normal(white)
+    if (tidal.isSari) {
+      this.multtaeLine.textContent = `\uD83D\uDD34 \uBB3C\uB54C ${tidal.multtae}\uBB3C (\uC0AC\uB9AC)`;
+      this.multtaeLine.style.color = '#ff6666';
+    } else if (tidal.isJogeum) {
+      this.multtaeLine.textContent = `\uD83D\uDD35 \uBB3C\uB54C ${tidal.multtae}\uBB3C (\uC870\uAE08)`;
+      this.multtaeLine.style.color = '#6699ff';
+    } else {
+      this.multtaeLine.textContent = `\uD83D\uDD04 \uBB3C\uB54C ${tidal.multtae}\uBB3C`;
+      this.multtaeLine.style.color = '#e0e0e0';
+    }
 
     // Time + date — always update segments to reflect current sim time
     this.currentSimTime = simTime;

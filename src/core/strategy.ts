@@ -1,6 +1,8 @@
 import { SPECIES } from '../data/fish-species';
 import type { SimTime, WeatherState, TidalInfo } from './types';
 import { WeatherClass } from './types';
+import type { TidalProvider } from './tidal';
+import { createSimTime } from './lunar';
 
 export interface FishForecast {
   speciesId: string;
@@ -8,6 +10,24 @@ export interface FishForecast {
   score: number;       // 0-100
   factors: string[];   // human-readable reasons
   category: string;    // 'fish' | 'invertebrate'
+}
+
+/** 24-hour forecast for a single species. */
+export interface HourlyForecast {
+  speciesId: string;
+  nameKo: string;
+  category: string;
+  peakHour: number;
+  peakScore: number;
+  scores: { hour: number; score: number; factors: string[] }[];
+}
+
+/** Full 24-hour forecast result. */
+export interface Forecast24h {
+  forecasts: HourlyForecast[];
+  bestHour: number;
+  bestSpecies: string;
+  bestScore: number;
 }
 
 export class StrategyAnalyzer {
@@ -104,5 +124,73 @@ export class StrategyAnalyzer {
     }
 
     return results.sort((a, b) => b.score - a.score);
+  }
+
+  /**
+   * 24-hour forecast: run analyze() for each hour, aggregate per-species peaks.
+   * 23 species x 24 hours = 552 calls — pure arithmetic, <10ms.
+   */
+  analyze24h(
+    baseTime: SimTime,
+    weather: WeatherState,
+    tidalProvider: TidalProvider,
+    locationId: string,
+  ): Forecast24h {
+    const baseDate = new Date(baseTime.timestamp);
+    baseDate.setHours(0, 0, 0, 0);
+    const baseMs = baseDate.getTime();
+
+    // species id → hourly scores
+    const speciesMap = new Map<string, { hour: number; score: number; factors: string[] }[]>();
+
+    for (let h = 0; h < 24; h++) {
+      const ms = baseMs + h * 3600_000;
+      const simTime = createSimTime(ms);
+      const tSec = ms / 1000;
+
+      const tidal: TidalInfo = {
+        waterLevel: tidalProvider.getWaterLevel(tSec),
+        direction: tidalProvider.getTideDirection(tSec),
+        currentForce: tidalProvider.getCurrentForce(tSec),
+        multtae: tidalProvider.getMulttae(simTime.lunarDay),
+        isSari: tidalProvider.isSari(tidalProvider.getMulttae(simTime.lunarDay)),
+        isJogeum: tidalProvider.isJogeum(tidalProvider.getMulttae(simTime.lunarDay)),
+      };
+
+      const hourForecasts = this.analyze(simTime, weather, tidal, locationId);
+      for (const f of hourForecasts) {
+        if (!speciesMap.has(f.speciesId)) speciesMap.set(f.speciesId, []);
+        speciesMap.get(f.speciesId)!.push({ hour: h, score: f.score, factors: f.factors });
+      }
+    }
+
+    // Build per-species summaries
+    const forecasts: HourlyForecast[] = [];
+    let bestHour = 0, bestSpecies = '', bestScore = 0;
+
+    for (const [speciesId, scores] of speciesMap) {
+      const peak = scores.reduce((a, b) => a.score >= b.score ? a : b);
+      const sp = SPECIES.find(s => s.id === speciesId);
+      if (!sp) continue;
+
+      forecasts.push({
+        speciesId,
+        nameKo: sp.nameKo,
+        category: sp.category,
+        peakHour: peak.hour,
+        peakScore: peak.score,
+        scores,
+      });
+
+      if (peak.score > bestScore) {
+        bestScore = peak.score;
+        bestSpecies = sp.nameKo;
+        bestHour = peak.hour;
+      }
+    }
+
+    forecasts.sort((a, b) => b.peakScore - a.peakScore);
+
+    return { forecasts, bestHour, bestSpecies, bestScore };
   }
 }
