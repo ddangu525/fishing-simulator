@@ -1,4 +1,4 @@
-import { TidalSystem } from './tidal';
+import { HarmonicTidalSystem, type TidalProvider } from './tidal';
 import { WeatherSystem } from './weather';
 import { EcologySystem } from './ecology';
 import { SpatialHash } from './spatial-hash';
@@ -26,7 +26,7 @@ export class Simulation {
   private paused: boolean;
 
   private terrain: TerrainGrid;
-  private tidalSystem: TidalSystem;
+  private tidalSystem: TidalProvider;
   private weatherSystem: WeatherSystem;
   private ecologySystem: EcologySystem;
   private spatialHash: SpatialHash;
@@ -39,18 +39,19 @@ export class Simulation {
 
   private location: FishingLocation;
 
-  constructor(initialDate?: Date, locationId?: string) {
+  constructor(initialDate?: Date, locationId?: string, tidalProvider?: TidalProvider) {
     const startDate = initialDate ?? new Date();
     this.currentTime = startDate.getTime();
     this.speed = 1;
     this.paused = false;
 
     // Build terrain from location
-    this.location = getLocation(locationId ?? DEFAULT_LOCATION_ID)!;
+    const locId = locationId ?? DEFAULT_LOCATION_ID;
+    this.location = getLocation(locId)!;
     this.terrain = this.location.createTerrain();
 
     // Subsystems
-    this.tidalSystem = new TidalSystem();
+    this.tidalSystem = tidalProvider ?? new HarmonicTidalSystem(locId);
     this.weatherSystem = new WeatherSystem({
       pressure: 1015,
       temperature: this.location.surfaceTemp,
@@ -201,11 +202,12 @@ export class Simulation {
   }
 
   /** Switch to a different fishing location. Rebuilds terrain and respawns fish. */
-  setLocation(locationId: string): void {
+  setLocation(locationId: string, tidalProvider?: TidalProvider): void {
     const loc = getLocation(locationId);
     if (!loc) return;
     this.location = loc;
     this.terrain = loc.createTerrain();
+    this.tidalSystem = tidalProvider ?? new HarmonicTidalSystem(locationId);
     this.ecologySystem = new EcologySystem(
       this.terrain,
       PLANKTON_GRID_WIDTH,
@@ -220,6 +222,16 @@ export class Simulation {
     });
     const d = new Date(this.currentTime);
     this.spawnForMonth(d.getMonth() + 1);
+  }
+
+  /** Replace the tidal provider at runtime (e.g., after KHOA data loads). */
+  setTidalProvider(provider: TidalProvider): void {
+    this.tidalSystem = provider;
+  }
+
+  /** Override water temperature with real data (e.g., KHOA). */
+  setWaterTemp(surfaceTemp: number): void {
+    this.weatherSystem.setWaterTemp(surfaceTemp);
   }
 
   setPaused(p: boolean): void {

@@ -76,6 +76,7 @@ export class HUDOverlay {
   private timeLine: HTMLElement;
   private coordLine: HTMLElement;
   private celestialLine: HTMLElement;
+  private dataSourceLine: HTMLElement;
   private activeLocationId = '';
 
   // Inline time editor
@@ -157,6 +158,8 @@ export class HUDOverlay {
     this.celestialLine = this.createLine();
     this.celestialLine.style.color = 'rgba(180,180,180,0.5)';
     this.celestialLine.style.fontSize = '8px';
+    this.dataSourceLine = this.createLine();
+    this.dataSourceLine.style.fontSize = '8px';
 
     // Build inline time editor segments: YYYY . MM . DD   HH : MM
     this.timeSegments = [];
@@ -204,6 +207,7 @@ export class HUDOverlay {
     this.infoPanel.appendChild(this.timeLine);
     this.infoPanel.appendChild(this.coordLine);
     this.infoPanel.appendChild(this.celestialLine);
+    this.infoPanel.appendChild(this.dataSourceLine);
     container.appendChild(this.infoPanel);
 
     // --- Top-center location selector ---
@@ -485,6 +489,20 @@ export class HUDOverlay {
   /** Register callback for when user clicks a location button. */
   setLocationChangeCallback(cb: (locationId: string) => void): void {
     this.onLocationChange = cb;
+  }
+
+  /** Update the data source indicator (KHOA live vs offline fallback). */
+  setDataSource(source: 'khoa' | 'fallback', loading?: boolean): void {
+    if (loading) {
+      this.dataSourceLine.textContent = '⏳ 데이터 로딩 중...';
+      this.dataSourceLine.style.color = 'rgba(255,238,68,0.7)';
+    } else if (source === 'khoa') {
+      this.dataSourceLine.textContent = '🟢 KHOA 실측';
+      this.dataSourceLine.style.color = 'rgba(68,221,68,0.8)';
+    } else {
+      this.dataSourceLine.textContent = '⚪ 오프라인 모드';
+      this.dataSourceLine.style.color = 'rgba(180,180,180,0.5)';
+    }
   }
 
   /** Highlight the active location and update coordinates display. */

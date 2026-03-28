@@ -130,6 +130,12 @@ export class WeatherSystem {
     }
   }
 
+  /** Override surface temperature with real data (e.g., KHOA). Bottom = surface - 4°C. */
+  setWaterTemp(surfaceTemp: number): void {
+    this.surfaceTemp = surfaceTemp;
+    this.bottomTemp = surfaceTemp - 4;
+  }
+
   getState(): WeatherState {
     return {
       pressure: this.pressure,

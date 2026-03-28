@@ -24,6 +24,9 @@ import { Encyclopedia } from './ui/encyclopedia';
 import { SessionStats } from './core/session-stats';
 import { FishingVisuals } from './render3d/fishing-visuals';
 import { EcologyOverlay } from './render3d/ecology-overlay';
+import { HarmonicTidalSystem, RealTidalSystem } from './core/tidal';
+import { fetchTidePredictions, fetchWaterTemp } from './data/khoa-client';
+import { KHOA_STATION_MAP } from './data/khoa-stations';
 
 // =============================================================================
 // DOM Setup
@@ -226,8 +229,64 @@ hudOverlay.setWeatherChangeCallback((wc) => {
 });
 hudOverlay.onTimeChange = (date) => {
   simulation.setDate(date);
-  rebuildFish(); // respawn may have changed agents
+  rebuildFish();
+  reloadSimulation(date, simulation.getLocation().id);
 };
+
+// =============================================================================
+// KHOA data reload (date/location change → fetch → rebuild simulation)
+// =============================================================================
+
+let reloadAbort: AbortController | null = null;
+let reloadSeq = 0;
+
+/**
+ * Reload simulation with KHOA real data for the given date and location.
+ * AbortController + sequence number prevents race conditions from rapid changes.
+ */
+async function reloadSimulation(date: Date, locationId: string): Promise<void> {
+  // Cancel any in-flight request
+  if (reloadAbort) reloadAbort.abort();
+  reloadAbort = new AbortController();
+  const seq = ++reloadSeq;
+  const signal = reloadAbort.signal;
+
+  hudOverlay.setDataSource('fallback', true); // show loading
+
+  const station = KHOA_STATION_MAP[locationId];
+  let usedSource: 'khoa' | 'fallback' = 'fallback';
+
+  try {
+    // Fetch tidal predictions + water temperature in parallel
+    const [tideResult, tempResult] = await Promise.all([
+      station ? fetchTidePredictions(station.tideCode, date, signal) : null,
+      station ? fetchWaterTemp(station.tideCode, date, signal) : null,
+    ]);
+
+    // Check if this request is still the latest (race condition guard)
+    if (seq !== reloadSeq) return;
+
+    // Apply tidal provider
+    if (tideResult && tideResult.predictions.length >= 2) {
+      simulation.setTidalProvider(new RealTidalSystem(tideResult.predictions));
+      usedSource = 'khoa';
+    } else {
+      simulation.setTidalProvider(new HarmonicTidalSystem(locationId));
+    }
+
+    // Apply water temperature
+    if (tempResult) {
+      simulation.setWaterTemp(tempResult.temp);
+    }
+  } catch (err) {
+    if (signal.aborted) return; // Expected — newer request superseded
+    console.warn('KHOA fetch failed, using fallback:', err);
+    simulation.setTidalProvider(new HarmonicTidalSystem(locationId));
+  }
+
+  if (seq !== reloadSeq) return;
+  hudOverlay.setDataSource(usedSource);
+}
 
 /** Switch to a different fishing location — rebuilds terrain, fish, and repositions fisherman. */
 function switchLocation(locationId: string): void {
@@ -253,6 +312,8 @@ function switchLocation(locationId: string): void {
   controls.update();
   // Rebuild fish
   rebuildFish();
+  // Reload KHOA data for current date + new location
+  reloadSimulation(new Date(simulation.getTime().timestamp), locationId);
 }
 
 hudOverlay.setLocationChangeCallback((id) => {
@@ -260,6 +321,8 @@ hudOverlay.setLocationChangeCallback((id) => {
   hudOverlay.setActiveLocation(id);
 });
 hudOverlay.setActiveLocation(simulation.getLocation().id);
+hudOverlay.setDataSource('fallback'); // Initial: offline mode until KHOA API is configured
+reloadSimulation(new Date(), simulation.getLocation().id);
 const compassOverlay = new CompassOverlay(wrapper);
 
 // =============================================================================
@@ -288,7 +351,10 @@ const simStart = simulation.getTime();
 datePicker.value = `${simStart.year}-${pad(simStart.month)}-${pad(simStart.day)}T${pad(simStart.hour)}:${pad(simStart.minute)}`;
 datePicker.addEventListener('change', () => {
   if (!datePicker.value) return;
-  simulation.setDate(new Date(datePicker.value));
+  const date = new Date(datePicker.value);
+  simulation.setDate(date);
+  rebuildFish();
+  reloadSimulation(date, simulation.getLocation().id);
 });
 
 // =============================================================================
