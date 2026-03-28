@@ -169,6 +169,15 @@ export type EnvProp =
   | { type: 'pier'; x: number; z: number; length: number }
   | { type: 'rock_pile'; x: number; z: number };
 
+/** Terrain feature for labeling on the map overlay. */
+export interface TerrainFeature {
+  type: 'reef' | 'channel' | 'ledge' | 'sand';
+  label: string;
+  description: string;
+  gridX: number;
+  gridY: number;
+}
+
 export interface FishingLocation {
   id: string;
   name: string;
@@ -184,6 +193,8 @@ export interface FishingLocation {
   rockColor: number;
   /** Environment props specific to this location */
   envProps: EnvProp[];
+  /** Terrain features for label overlay (omniscient mode) */
+  terrainFeatures?: TerrainFeature[];
   /** Create the terrain grid for this location */
   createTerrain: () => TerrainGrid;
 }
@@ -213,6 +224,14 @@ export const LOCATIONS: FishingLocation[] = [
       { type: 'rock_pile', x: -3, z: -4 },
       { type: 'rock_pile', x: -4, z: 3 },
       { type: 'tetrapod', x: -5, z: -6 },
+    ],
+    terrainFeatures: [
+      { type: 'reef', label: '수중여 (큰 암초)', description: '감성돔 포인트. 이중 암초로 조류가 갈라지는 곳', gridX: 400, gridY: 200 },
+      { type: 'reef', label: '수중여 (근거리)', description: '가까운 대형 암초. 초보자도 노릴 수 있는 포인트', gridX: 550, gridY: 300 },
+      { type: 'channel', label: '골 (수로)', description: '조류가 빠르게 흐르는 수로. 큰 고기가 지나다니는 길목', gridX: 350, gridY: 250 },
+      { type: 'channel', label: '골 (좁은 수로)', description: '좁은 조류 통로. 수심 -15m', gridX: 500, gridY: 150 },
+      { type: 'ledge', label: '턱 (수중 절벽)', description: '수심이 급변하는 턱. 물고기가 은신하는 포인트', gridX: 620, gridY: 250 },
+      { type: 'sand', label: '모래밭', description: '광어·가자미가 숨는 모래 바닥', gridX: 160, gridY: 430 },
     ],
     createTerrain: () => {
       const t = new TerrainGrid(1000, 500);
@@ -282,6 +301,14 @@ export const LOCATIONS: FishingLocation[] = [
       { type: 'rock_pile', x: -3, z: 5 },
       { type: 'platform', x: -1, z: 0 },
     ],
+    terrainFeatures: [
+      { type: 'reef', label: '화산 볼더', description: '현무암 큰 돌덩이. 벵에돔이 숨는 포인트', gridX: 350, gridY: 250 },
+      { type: 'reef', label: '수중 볼더', description: '수심 -3m 얕은 암초. 돌돔 포인트', gridX: 500, gridY: 400 },
+      { type: 'channel', label: '용암 수로', description: '지하 용암 터널 흔적. 수심 -25m 깊은 골', gridX: 300, gridY: 200 },
+      { type: 'channel', label: '용암 수로 (남)', description: '남쪽 깊은 수로. 수심 -22m', gridX: 450, gridY: 300 },
+      { type: 'ledge', label: '암반 턱 (북)', description: '수중 절벽. 조류 변화 지점', gridX: 580, gridY: 150 },
+      { type: 'ledge', label: '암반 턱 (남)', description: '남쪽 수중 절벽. 대물 포인트', gridX: 560, gridY: 385 },
+    ],
     createTerrain: () => {
       const t = new TerrainGrid(1000, 500);
 
@@ -340,6 +367,14 @@ export const LOCATIONS: FishingLocation[] = [
       { type: 'bollard', x: 0, z: -2 },
       { type: 'bollard', x: 0, z: 2 },
       { type: 'rock_pile', x: -4, z: -4 },
+    ],
+    terrainFeatures: [
+      { type: 'channel', label: '수로 (조류 포인트)', description: '섬과 갯바위 사이 수로. 조류 빠르고 참돔 통과', gridX: 400, gridY: 250 },
+      { type: 'reef', label: '수중여 (합류점)', description: '조류 합류 지점의 암초. 감성돔 명당', gridX: 350, gridY: 180 },
+      { type: 'reef', label: '수중여 (남쪽)', description: '넓은 암초대. 근거리 포인트', gridX: 500, gridY: 350 },
+      { type: 'reef', label: '수중여 (해안)', description: '해안 가까운 암초. 우럭·볼락', gridX: 600, gridY: 200 },
+      { type: 'sand', label: '모래 평지 (북)', description: '북쪽 모래밭. 바닥낚시 가능', gridX: 315, gridY: 90 },
+      { type: 'sand', label: '모래 평지 (남)', description: '남쪽 모래 바닥', gridX: 375, gridY: 450 },
     ],
     createTerrain: () => {
       const t = new TerrainGrid(1000, 500);
@@ -412,6 +447,14 @@ export const LOCATIONS: FishingLocation[] = [
       { type: 'tetrapod', x: -4, z: -5 },
       { type: 'tetrapod', x: -5, z: 3 },
     ],
+    terrainFeatures: [
+      { type: 'reef', label: '암반 패치 (대형)', description: '모래 사이 큰 암반. 광어·우럭 포인트', gridX: 250, gridY: 200 },
+      { type: 'reef', label: '암반 패치', description: '중간 거리 돌출 암반', gridX: 450, gridY: 150 },
+      { type: 'reef', label: '암반 패치 (남)', description: '깊은 수심 암반. -10m', gridX: 350, gridY: 400 },
+      { type: 'channel', label: '드롭오프', description: '수중 절벽. 수심 급변 -25m', gridX: 150, gridY: 250 },
+      { type: 'ledge', label: '해안 암반 턱', description: '해안가 수중 턱. 바닥낚시 명소', gridX: 670, gridY: 225 },
+      { type: 'sand', label: '모래·자갈 바닥', description: '넓은 모래밭. 동해안 특유의 물결 패턴', gridX: 400, gridY: 300 },
+    ],
     createTerrain: () => {
       const t = new TerrainGrid(1000, 500);
 
@@ -475,6 +518,14 @@ export const LOCATIONS: FishingLocation[] = [
       { type: 'rock_pile', x: -5, z: 0 },
       { type: 'platform', x: -1, z: 0 },
       { type: 'bollard', x: 4, z: -2 },
+    ],
+    terrainFeatures: [
+      { type: 'reef', label: '암초 군락 (대형)', description: '리아스식 해안 빽빽한 암초. 참돔 대물 포인트', gridX: 400, gridY: 300 },
+      { type: 'reef', label: '암초 군락 (북)', description: '북쪽 암초대. 농어 포인트', gridX: 500, gridY: 150 },
+      { type: 'reef', label: '암초 (해안)', description: '해안 가까운 암초', gridX: 550, gridY: 350 },
+      { type: 'channel', label: '만 입구 수로', description: '만 입구 조류 통로. 대물 포인트 -18m', gridX: 380, gridY: 200 },
+      { type: 'channel', label: '남쪽 수로', description: '남쪽 만 입구. -16m', gridX: 480, gridY: 380 },
+      { type: 'sand', label: '만 안쪽 모래밭', description: '잔잔한 만 안쪽 모래 바닥', gridX: 215, gridY: 200 },
     ],
     createTerrain: () => {
       const t = new TerrainGrid(1000, 500);
@@ -551,6 +602,14 @@ export const LOCATIONS: FishingLocation[] = [
       { type: 'rock_pile', x: -3, z: 2 },
       { type: 'bollard', x: 6, z: 0 },
       { type: 'platform', x: -1, z: 0 },
+    ],
+    terrainFeatures: [
+      { type: 'ledge', label: '수중 절벽 턱 (북)', description: '다이빙 포인트급 절벽. 방어·부시리 통과', gridX: 515, gridY: 85 },
+      { type: 'ledge', label: '수중 절벽 턱 (중)', description: '중간 수심 절벽. -12m', gridX: 425, gridY: 210 },
+      { type: 'ledge', label: '수중 절벽 턱 (남)', description: '남쪽 절벽. -8m', gridX: 480, gridY: 330 },
+      { type: 'reef', label: '수중 볼더 (대형)', description: '화산 암석 덩어리. -15m 깊은 곳', gridX: 250, gridY: 250 },
+      { type: 'reef', label: '수중 볼더', description: '중간 깊이 볼더. -10m', gridX: 380, gridY: 150 },
+      { type: 'channel', label: '심해 수로', description: '초급심 -40m 수로. 대형 회유어 통과', gridX: 150, gridY: 200 },
     ],
     createTerrain: () => {
       const t = new TerrainGrid(1000, 500);

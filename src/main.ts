@@ -24,11 +24,14 @@ import { Encyclopedia } from './ui/encyclopedia';
 import { SessionStats } from './core/session-stats';
 import { FishingVisuals } from './render3d/fishing-visuals';
 import { EcologyOverlay } from './render3d/ecology-overlay';
+import { TerrainLabels } from './render3d/terrain-labels';
 import { ForecastPanel } from './render3d/forecast-panel';
 import { CurrentParticles } from './render3d/current-particles';
 import { HarmonicTidalSystem, RealTidalSystem, type TidalProvider } from './core/tidal';
 import { fetchTidePredictions, fetchWaterTemp } from './data/khoa-client';
 import { KHOA_STATION_MAP } from './data/khoa-stations';
+import { ScreenshotCapture } from './ui/screenshot';
+import { DateCompare, computeCompareData } from './ui/date-compare';
 
 // =============================================================================
 // DOM Setup
@@ -42,7 +45,7 @@ const datePicker = document.getElementById('date-picker') as HTMLInputElement;
 // Three.js Scene
 // =============================================================================
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -316,6 +319,8 @@ function switchLocation(locationId: string): void {
   camera.position.set(FM.x + 8, FM.y + 8, FM.z + 15);
   controls.target.set(FM.x - 5, FM.y - 2, FM.z);
   controls.update();
+  // Rebuild terrain labels for new location
+  terrainLabels.setFeatures(simulation.getLocation().terrainFeatures ?? []);
   // Rebuild fish
   rebuildFish();
   // Reload KHOA data for current date + new location
@@ -331,6 +336,27 @@ hudOverlay.setDataSource('fallback'); // Initial: offline mode until KHOA API is
 reloadSimulation(new Date(), simulation.getLocation().id);
 const forecastPanel = new ForecastPanel(wrapper);
 const compassOverlay = new CompassOverlay(wrapper);
+const terrainLabels = new TerrainLabels(wrapper);
+terrainLabels.setFeatures(simulation.getLocation().terrainFeatures ?? []);
+const screenshotCapture = new ScreenshotCapture(renderer);
+const dateCompare = new DateCompare(wrapper);
+
+// Wire date compare: recompute when date inputs change
+dateCompare.setDateChangeCallback(() => {
+  updateDateCompare();
+});
+
+function updateDateCompare(): void {
+  if (!dateCompare.isVisible()) return;
+  const dA = dateCompare.getDateA();
+  const dB = dateCompare.getDateB();
+  if (!dA || !dB) return;
+  const loc = simulation.getLocation();
+  const weather = simulation.getWeather();
+  const dataA = computeCompareData(dA, weather, currentTidalProvider, loc.id, loc.lat, loc.lng);
+  const dataB = computeCompareData(dB, weather, currentTidalProvider, loc.id, loc.lat, loc.lng);
+  dateCompare.update(dataA, dataB);
+}
 
 // =============================================================================
 // State
@@ -451,6 +477,35 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
     case 'P':
       forecastPanel.toggle();
       break;
+    case 'S': {
+      // Shift+S: screenshot capture (lowercase 's' is not handled here)
+      const st = simulation.getTime();
+      const w = simulation.getWeather();
+      const ti = simulation.getTidalInfo();
+      const loc = simulation.getLocation();
+      const topForecasts = strategy.analyze(st, w, ti, loc.id).slice(0, 3);
+      screenshotCapture.capture({
+        date: `${st.year}-${pad(st.month)}-${pad(st.day)} ${pad(st.hour)}:${pad(st.minute)}`,
+        location: loc.nameKo,
+        multtae: `${ti.multtae}\uBB3C${ti.isSari ? ' (\uC0AC\uB9AC)' : ti.isJogeum ? ' (\uC870\uAE08)' : ''}`,
+        waterTemp: `${w.surfaceTemp.toFixed(1)}\u00B0C`,
+        topSpecies: topForecasts.map(f => `${f.nameKo} (${f.score}\uC810)`),
+      });
+      break;
+    }
+    case 'k':
+    case 'K': {
+      dateCompare.toggle();
+      if (dateCompare.isVisible()) {
+        // Initialize dates: A = current sim date, B = tomorrow
+        const simDate = new Date(simulation.getTime().timestamp);
+        const tomorrow = new Date(simDate.getTime() + 86_400_000);
+        dateCompare.setDateA(simDate);
+        dateCompare.setDateB(tomorrow);
+        updateDateCompare();
+      }
+      break;
+    }
   }
 });
 
@@ -582,6 +637,9 @@ function gameLoop(nowMs: number): void {
 
   // --- Camera update ---
   controls.update();
+
+  // --- Terrain labels (projected HTML overlays) ---
+  terrainLabels.update(camera, viewMode);
 
   // --- Render ---
   renderer.render(scene, camera);
