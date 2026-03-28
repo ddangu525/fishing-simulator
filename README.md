@@ -2,7 +2,7 @@
 
 > **Live Demo:** https://fishing-simulator-flax.vercel.app/
 >
-> **[English README](README.en.md)** | **[Project History & Decisions](docs/project-history.md)**
+> **[English README](README.en.md)** | **[Project History & Decisions](docs/project-history.md)** | **[Technical Deep Dive](docs/technical-deep-dive.md)**
 
 **브라우저 기반 3D 갯바위 낚시 시뮬레이터** — TypeScript + Three.js
 

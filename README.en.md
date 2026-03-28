@@ -1,6 +1,8 @@
 # Rock Fishing Simulator
 
 > **Live Demo:** https://fishing-simulator-flax.vercel.app/
+>
+> **[Technical Deep Dive](docs/technical-deep-dive.md)** | **[Project History & Decisions](docs/project-history.md)**
 
 **Browser-based 3D rock fishing simulator** — TypeScript + Three.js
 
