@@ -574,8 +574,10 @@ function gameLoop(nowMs: number): void {
     // Don't override — let weather-based opacity from updateMaterial apply
   }
 
-  // Update current particles
-  currentParticles.update(dtSec, tidal.currentForce, tidal.waterLevel);
+  // Update current particles (use environment vector field for realistic tidal currents)
+  const centerVec = simulation.getEnvironment().getCurrentVector(500, 250);
+  const envForce = { x: centerVec.vx, y: centerVec.vz };
+  currentParticles.update(dtSec, envForce, tidal.waterLevel);
 
   // Lantern: L key cycles brightness (off → low → medium → high)
   const lanternTarget = LANTERN_LEVELS[lanternLevel];
@@ -657,6 +659,11 @@ function gameLoop(nowMs: number): void {
     simulation.isPaused(),
   );
 
+  // --- Update pressure trend on HUD ---
+  const envForHud = simulation.getEnvironment();
+  const hudTrend = envForHud.getPressureTrend(simTime.timestamp / 1000);
+  hudOverlay.updatePressureTrend(hudTrend.delta24h);
+
   // --- Update fishing HUD ---
   hudOverlay.updateFishing(
     fishingSystem.getState(),
@@ -692,8 +699,15 @@ function gameLoop(nowMs: number): void {
     legendEntries.sort((a, b) => b.count - a.count);
     hudOverlay.updateLegend(legendEntries, viewMode);
 
-    // Compute strategy forecasts
-    strategyForecasts = strategy.analyze(simTime, weather, tidal, simulation.getLocation().id);
+    // Compute strategy forecasts (with environment pressure + sun data)
+    const env = simulation.getEnvironment();
+    const epochSec = simTime.timestamp / 1000;
+    const pressureTrend = env.getPressureTrend(epochSec);
+    const sunTimes = env.getSunTimes();
+    strategyForecasts = strategy.analyze(simTime, weather, tidal, simulation.getLocation().id, {
+      pressureDelta24h: pressureTrend.delta24h,
+      sunTimes,
+    });
 
     // Compute 24h forecast (for forecast panel)
     if (forecastPanel.isVisible()) {
