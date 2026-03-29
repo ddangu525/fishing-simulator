@@ -10,6 +10,7 @@ const DECAY_RATE = 0.001;      // plankton decay per second
 
 export class EcologySystem {
   private terrain: TerrainGrid;
+  private seaweedTempMult = 1.0;
   private terrainWidth: number;
   private terrainHeight: number;
   private planktonWidth: number;
@@ -75,13 +76,18 @@ export class EcologySystem {
     this.decayPlankton(dt);
   }
 
+  /** Set temperature multiplier for seaweed growth (0 = winter dormancy, 1 = full growth). */
+  setSeaweedTempMultiplier(mult: number): void {
+    this.seaweedTempMult = Math.max(0, Math.min(1, mult));
+  }
+
   private updateSeaweed(dt: number): void {
     const size = this.terrainWidth * this.terrainHeight;
     for (let i = 0; i < size; i++) {
       const s = this.seaweed[i];
       if (s <= 0) continue;
-      // Logistic growth: dS/dt = r * S * (1 - S/K)
-      const ds = SEAWEED_R * s * (1 - s / SEAWEED_K) * dt;
+      // Logistic growth: dS/dt = r * mult * S * (1 - S/K)
+      const ds = SEAWEED_R * this.seaweedTempMult * s * (1 - s / SEAWEED_K) * dt;
       let newS = s + ds;
       if (newS < SEAWEED_MIN) newS = SEAWEED_MIN;
       if (newS > SEAWEED_K) newS = SEAWEED_K;
