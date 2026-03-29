@@ -187,6 +187,10 @@ export interface FishingLocation {
   lng: number;
   surfaceTemp: number;
   bottomTemp: number;
+  /** Monthly surface water temperature (°C), index 0 = January */
+  monthlyTemp: number[];
+  /** Compass direction of flood (incoming) tide in radians, 0 = East, CCW */
+  floodDirection: number;
   /** Grid x where rock/land starts (used to find fisherman position) */
   rockStartX: number;
   /** Rock color for terrain rendering */
@@ -216,6 +220,8 @@ export const LOCATIONS: FishingLocation[] = [
     lng: 128.62,
     surfaceTemp: 22,
     bottomTemp: 17,
+    monthlyTemp: [9, 9, 11, 14, 17, 21, 24, 26, 24, 20, 15, 11],
+    floodDirection: Math.PI * 0.75,
     rockStartX: 700,
     rockColor: 0x5a6a55, // 퇴적암(사암/이암) — 녹회갈색 (거제 성포리층)
     envProps: [
@@ -289,6 +295,8 @@ export const LOCATIONS: FishingLocation[] = [
     lng: 126.57,
     surfaceTemp: 24,
     bottomTemp: 18,
+    monthlyTemp: [14, 13, 14, 16, 19, 22, 26, 28, 26, 22, 18, 15],
+    floodDirection: Math.PI * 0.5,
     rockStartX: 650,
     rockColor: 0x1a1a18, // 현무암 — 거의 검정 (주상절리)
     envProps: [
@@ -359,6 +367,8 @@ export const LOCATIONS: FishingLocation[] = [
     lng: 128.43,
     surfaceTemp: 21,
     bottomTemp: 16,
+    monthlyTemp: [9, 9, 11, 14, 17, 21, 24, 26, 24, 20, 15, 11],
+    floodDirection: Math.PI * 0.75,
     rockStartX: 700,
     rockColor: 0x4a4a48, // 안산암/응회암 — 중간 회색 (유천층군)
     envProps: [
@@ -437,6 +447,8 @@ export const LOCATIONS: FishingLocation[] = [
     lng: 129.57,
     surfaceTemp: 20,
     bottomTemp: 14,
+    monthlyTemp: [8, 8, 10, 13, 17, 20, 24, 26, 23, 19, 14, 10],
+    floodDirection: Math.PI * 1.25,
     rockStartX: 750,
     rockColor: 0x8a7a58, // 각력암/퇴적암 — 황갈색 (해안단구)
     envProps: [
@@ -509,6 +521,8 @@ export const LOCATIONS: FishingLocation[] = [
     lng: 127.73,
     surfaceTemp: 23,
     bottomTemp: 17,
+    monthlyTemp: [10, 10, 12, 15, 18, 22, 25, 27, 25, 21, 16, 12],
+    floodDirection: Math.PI * 0.75,
     rockStartX: 680,
     rockColor: 0x4a4a40, // 안산반암 — 암회갈색
     envProps: [
@@ -593,6 +607,8 @@ export const LOCATIONS: FishingLocation[] = [
     lng: 130.87,
     surfaceTemp: 19,
     bottomTemp: 12,
+    monthlyTemp: [8, 7, 9, 12, 16, 20, 24, 26, 24, 19, 14, 10],
+    floodDirection: Math.PI * 1.25,
     rockStartX: 600,
     rockColor: 0x7a7a72, // 조면암 — 밝은 회색 (울릉도 특유)
     envProps: [
