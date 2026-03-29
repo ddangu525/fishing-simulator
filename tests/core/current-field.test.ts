@@ -23,14 +23,14 @@ describe('CurrentField', () => {
     const field = new CurrentField(makeTerrain(), FLOOD_DIR, 100, 50);
     field.update(0.01, 'rising');
     const v = field.getVector(25, 25);
-    expect(v.vz).toBeLessThan(0); // south = negative z
+    expect(v.vz).toBeGreaterThan(0); // flood pushes toward coast (positive z)
   });
 
   it('ebb tide flows opposite', () => {
     const field = new CurrentField(makeTerrain(), FLOOD_DIR, 100, 50);
     field.update(0.01, 'falling');
     const v = field.getVector(25, 25);
-    expect(v.vz).toBeGreaterThan(0);
+    expect(v.vz).toBeLessThan(0); // ebb flows away from coast (negative z)
   });
 
   it('slack tide produces near-zero flow', () => {

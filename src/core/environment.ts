@@ -33,7 +33,7 @@ export class EnvironmentSystem {
   ) {
     this.waterTemp = new WaterTempSystem(monthlyTemp, terrain);
     this.currentField = new CurrentField(terrain, floodDirection, gridWidth, gridHeight);
-    this.pressure = new PressureSystem(Math.floor(Date.now() / 86400000));
+    this.pressure = new PressureSystem(42);
     this.lat = lat;
     this.lng = lng;
     this.cachedSunTimes = { rise: 6, set: 18, dawn: 5.5, dusk: 18.5 };
@@ -48,8 +48,6 @@ export class EnvironmentSystem {
       dawn: sun.rise - 0.5,
       dusk: sun.set + 0.5,
     };
-    const daysSinceEpoch = Math.floor(date.getTime() / 86400000);
-    this.pressure = new PressureSystem(daysSinceEpoch);
     this.cachedSeaweedMult = seaweedTempMultiplier(this.waterTemp.getSurfaceTemp());
   }
 

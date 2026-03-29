@@ -27,7 +27,7 @@ export class CurrentField {
     const magnitude = Math.abs(tidalRate) * BASE_CURRENT_SCALE;
     const angle = direction === 'rising' ? this.floodDir : this.floodDir + Math.PI;
     const baseDx = Math.sin(angle) * magnitude;
-    const baseDz = Math.cos(angle) * magnitude;
+    const baseDz = -Math.cos(angle) * magnitude;
     const size = this.gridW * this.gridH;
     for (let i = 0; i < size; i++) {
       const coeff = this.terrainCoeff[i];
