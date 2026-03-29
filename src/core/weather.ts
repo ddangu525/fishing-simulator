@@ -49,15 +49,20 @@ export class WeatherSystem {
       return;
     }
 
-    // Pressure random walk with mean reversion (Ornstein-Uhlenbeck style)
+    // Pressure: use externally managed value or random walk
     const meanPressure = 1013;
-    const reversionRate = 0.0001; // per second
-    const noiseAmplitude = 0.002; // hPa per second
+    if (this.externalPressure !== null) {
+      this.pressure = this.externalPressure;
+    } else {
+      // Pressure random walk with mean reversion (Ornstein-Uhlenbeck style)
+      const reversionRate = 0.0001; // per second
+      const noiseAmplitude = 0.002; // hPa per second
 
-    const pressureNoise = (Math.random() - 0.5) * 2 * noiseAmplitude * dt;
-    const reversion = reversionRate * (meanPressure - this.pressure) * dt;
-    this.pressure += reversion + pressureNoise;
-    this.pressure = Math.max(900, Math.min(1100, this.pressure));
+      const pressureNoise = (Math.random() - 0.5) * 2 * noiseAmplitude * dt;
+      const reversion = reversionRate * (meanPressure - this.pressure) * dt;
+      this.pressure += reversion + pressureNoise;
+      this.pressure = Math.max(900, Math.min(1100, this.pressure));
+    }
 
     // Wind derived from pressure deviation
     const pressureDev = this.pressure - meanPressure;
@@ -111,6 +116,7 @@ export class WeatherSystem {
     return 0.0016 * Math.sqrt(5000) * this.windSpeed;
   }
 
+  private externalPressure: number | null = null;
   private forcedClass: WeatherClass | null = null;
 
   /** Force weather to a specific class. Locks until a different class is forced or cleared. */
@@ -128,6 +134,12 @@ export class WeatherSystem {
       case WeatherClass.Typhoon:
         this.pressure = 950; this.humidity = 0.95; this.windSpeed = 25; break;
     }
+  }
+
+  /** Set external pressure (e.g., from PressureSystem). Locks pressure to this value during update(). */
+  setPressure(p: number): void {
+    this.externalPressure = p;
+    this.pressure = p;
   }
 
   /** Override surface temperature with real data (e.g., KHOA). Bottom = surface - 4°C. */
