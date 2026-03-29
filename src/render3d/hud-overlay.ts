@@ -76,6 +76,7 @@ export class HUDOverlay {
   private timeLine: HTMLElement;
   private coordLine: HTMLElement;
   private celestialLine: HTMLElement;
+  private pressureLine: HTMLElement;
   private dataSourceLine: HTMLElement;
   private activeLocationId = '';
 
@@ -144,6 +145,8 @@ export class HUDOverlay {
     });
     this.windLine = this.createLine();
     this.waveLine = this.createLine();
+    this.pressureLine = this.createLine();
+    this.pressureLine.style.fontSize = '9px';
     this.waterLine = this.createLine();
     this.lunarLine = this.createLine();
     this.multtaeLine = this.createLine();
@@ -201,6 +204,7 @@ export class HUDOverlay {
     this.infoPanel.appendChild(this.weatherLine);
     this.infoPanel.appendChild(this.windLine);
     this.infoPanel.appendChild(this.waveLine);
+    this.infoPanel.appendChild(this.pressureLine);
     this.infoPanel.appendChild(this.waterLine);
     this.infoPanel.appendChild(this.lunarLine);
     this.infoPanel.appendChild(this.multtaeLine);
@@ -605,6 +609,32 @@ export class HUDOverlay {
 
     // Paused indicator
     this.pausedLabel.style.display = paused ? 'inline' : 'none';
+  }
+
+  /** Update the pressure trend indicator (arrow + color). */
+  updatePressureTrend(delta24h: number): void {
+    // Determine trend direction and color
+    let arrow: string;
+    let color: string;
+    if (delta24h < -2) {
+      arrow = '\u2193'; // ↓ dropping fast
+      color = '#44dd44'; // green — good fishing
+    } else if (delta24h < -0.5) {
+      arrow = '\u2198'; // ↘ dropping
+      color = '#88cc88';
+    } else if (delta24h > 2) {
+      arrow = '\u2191'; // ↑ rising fast
+      color = '#dd4444'; // red — poor fishing
+    } else if (delta24h > 0.5) {
+      arrow = '\u2197'; // ↗ rising
+      color = '#cc8888';
+    } else {
+      arrow = '\u2192'; // → stable
+      color = '#aaaaaa';
+    }
+    const sign = delta24h >= 0 ? '+' : '';
+    this.pressureLine.textContent = `\u{1F4CA} \uAE30\uC555 ${arrow} ${sign}${delta24h.toFixed(1)} hPa/24h`;
+    this.pressureLine.style.color = color;
   }
 
   /** Update the species legend panel (only visible in omniscient mode). */

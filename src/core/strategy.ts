@@ -30,12 +30,18 @@ export interface Forecast24h {
   bestScore: number;
 }
 
+export interface StrategyEnvOptions {
+  pressureDelta24h?: number;
+  sunTimes?: { rise: number; set: number; dawn: number; dusk: number };
+}
+
 export class StrategyAnalyzer {
   analyze(
     simTime: SimTime,
     weather: WeatherState,
     tidal: TidalInfo,
     _locationId: string,
+    env?: StrategyEnvOptions,
   ): FishForecast[] {
     const results: FishForecast[] = [];
     const month = simTime.month;
@@ -72,8 +78,12 @@ export class StrategyAnalyzer {
       }
 
       // 3. Time of day (시간대)
-      const isDaytime = hour >= 6 && hour < 20;
-      const isDawnDusk = (hour >= 5 && hour < 7) || (hour >= 17 && hour < 20);
+      const sunRise = env?.sunTimes?.rise ?? 6;
+      const sunSet = env?.sunTimes?.set ?? 20;
+      const sunDawn = env?.sunTimes?.dawn ?? 5;
+      const sunDusk = env?.sunTimes?.dusk ?? 21;
+      const isDaytime = hour >= sunRise && hour < sunSet;
+      const isDawnDusk = (hour >= sunDawn && hour < sunRise + 1) || (hour >= sunSet - 3 && hour < sunDusk);
       if (sp.nocturnal && !isDaytime) {
         score += 20;
         factors.push('야간 활성');
@@ -112,7 +122,22 @@ export class StrategyAnalyzer {
         score += 5;
       }
 
-      // 6. Moon phase bonus (보름/그믐 전후)
+      // 6. Pressure trend scoring
+      if (env?.pressureDelta24h !== undefined) {
+        const delta = env.pressureDelta24h;
+        if (delta < -8) {
+          score += 5;
+          factors.push('기압 급락');
+        } else if (delta < -3) {
+          score += 15;
+          factors.push('기압 하강 (입질 활성)');
+        } else if (delta > 3) {
+          score -= 10;
+          factors.push('기압 상승 (저활성)');
+        }
+      }
+
+      // 7. Moon phase bonus (보름/그믐 전후)
       const moonDist = Math.min(simTime.moonPhase, 1 - simTime.moonPhase);
       if (moonDist < 0.1) {
         score += 8; // near new/full moon
