@@ -17,13 +17,21 @@ import { SurfaceActivity } from './render3d/surface-activity';
 import { getSpecies } from './data/fish-species';
 import { findFishermanPosition } from './data/locations';
 import { StrategyAnalyzer } from './core/strategy';
-import type { FishForecast } from './core/strategy';
+import type { FishForecast, Forecast24h } from './core/strategy';
 import { FishingSystem } from './core/fishing';
 import { CatchLog } from './core/catch-log';
 import { Encyclopedia } from './ui/encyclopedia';
 import { SessionStats } from './core/session-stats';
 import { FishingVisuals } from './render3d/fishing-visuals';
 import { EcologyOverlay } from './render3d/ecology-overlay';
+import { TerrainLabels } from './render3d/terrain-labels';
+import { ForecastPanel } from './render3d/forecast-panel';
+import { CurrentParticles } from './render3d/current-particles';
+import { HarmonicTidalSystem, RealTidalSystem, type TidalProvider } from './core/tidal';
+import { fetchTidePredictions, fetchWaterTemp } from './data/khoa-client';
+import { KHOA_STATION_MAP } from './data/khoa-stations';
+import { ScreenshotCapture } from './ui/screenshot';
+import { DateCompare, computeCompareData } from './ui/date-compare';
 
 // =============================================================================
 // DOM Setup
@@ -37,7 +45,7 @@ const datePicker = document.getElementById('date-picker') as HTMLInputElement;
 // Three.js Scene
 // =============================================================================
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -98,6 +106,9 @@ const surfaceActivity = new SurfaceActivity(scene);
 
 // Ecology overlay (seaweed + plankton visualization in omniscient mode)
 const ecologyOverlay = new EcologyOverlay(scene);
+
+// Current particles (tidal current streamlines, omniscient mode)
+const currentParticles = new CurrentParticles(scene);
 
 // Fisherman + equipment
 const fishermanBuilder = new FishermanBuilder();
@@ -226,8 +237,65 @@ hudOverlay.setWeatherChangeCallback((wc) => {
 });
 hudOverlay.onTimeChange = (date) => {
   simulation.setDate(date);
-  rebuildFish(); // respawn may have changed agents
+  rebuildFish();
+  reloadSimulation(date, simulation.getLocation().id);
 };
+
+// =============================================================================
+// KHOA data reload (date/location change → fetch → rebuild simulation)
+// =============================================================================
+
+let reloadAbort: AbortController | null = null;
+let reloadSeq = 0;
+
+/**
+ * Reload simulation with KHOA real data for the given date and location.
+ * AbortController + sequence number prevents race conditions from rapid changes.
+ */
+async function reloadSimulation(date: Date, locationId: string): Promise<void> {
+  // Cancel any in-flight request
+  if (reloadAbort) reloadAbort.abort();
+  reloadAbort = new AbortController();
+  const seq = ++reloadSeq;
+  const signal = reloadAbort.signal;
+
+  hudOverlay.setDataSource('fallback', true); // show loading
+
+  const station = KHOA_STATION_MAP[locationId];
+  let usedSource: 'khoa' | 'fallback' = 'fallback';
+
+  try {
+    // Fetch tidal predictions + water temperature in parallel
+    const [tideResult, tempResult] = await Promise.all([
+      station ? fetchTidePredictions(station.tideCode, date, signal) : null,
+      station ? fetchWaterTemp(station.tideCode, date, signal) : null,
+    ]);
+
+    // Check if this request is still the latest (race condition guard)
+    if (seq !== reloadSeq) return;
+
+    // Apply tidal provider
+    if (tideResult && tideResult.predictions.length >= 2) {
+      currentTidalProvider = new RealTidalSystem(tideResult.predictions);
+      usedSource = 'khoa';
+    } else {
+      currentTidalProvider = new HarmonicTidalSystem(locationId);
+    }
+    simulation.setTidalProvider(currentTidalProvider);
+
+    // Apply water temperature
+    if (tempResult) {
+      simulation.setWaterTemp(tempResult.temp);
+    }
+  } catch (err) {
+    if (signal.aborted) return; // Expected — newer request superseded
+    console.warn('KHOA fetch failed, using fallback:', err);
+    simulation.setTidalProvider(new HarmonicTidalSystem(locationId));
+  }
+
+  if (seq !== reloadSeq) return;
+  hudOverlay.setDataSource(usedSource);
+}
 
 /** Switch to a different fishing location — rebuilds terrain, fish, and repositions fisherman. */
 function switchLocation(locationId: string): void {
@@ -251,8 +319,12 @@ function switchLocation(locationId: string): void {
   camera.position.set(FM.x + 8, FM.y + 8, FM.z + 15);
   controls.target.set(FM.x - 5, FM.y - 2, FM.z);
   controls.update();
+  // Rebuild terrain labels for new location
+  terrainLabels.setFeatures(simulation.getLocation().terrainFeatures ?? []);
   // Rebuild fish
   rebuildFish();
+  // Reload KHOA data for current date + new location
+  reloadSimulation(new Date(simulation.getTime().timestamp), locationId);
 }
 
 hudOverlay.setLocationChangeCallback((id) => {
@@ -260,7 +332,31 @@ hudOverlay.setLocationChangeCallback((id) => {
   hudOverlay.setActiveLocation(id);
 });
 hudOverlay.setActiveLocation(simulation.getLocation().id);
+hudOverlay.setDataSource('fallback'); // Initial: offline mode until KHOA API is configured
+reloadSimulation(new Date(), simulation.getLocation().id);
+const forecastPanel = new ForecastPanel(wrapper);
 const compassOverlay = new CompassOverlay(wrapper);
+const terrainLabels = new TerrainLabels(wrapper);
+terrainLabels.setFeatures(simulation.getLocation().terrainFeatures ?? []);
+const screenshotCapture = new ScreenshotCapture(renderer);
+const dateCompare = new DateCompare(wrapper);
+
+// Wire date compare: recompute when date inputs change
+dateCompare.setDateChangeCallback(() => {
+  updateDateCompare();
+});
+
+function updateDateCompare(): void {
+  if (!dateCompare.isVisible()) return;
+  const dA = dateCompare.getDateA();
+  const dB = dateCompare.getDateB();
+  if (!dA || !dB) return;
+  const loc = simulation.getLocation();
+  const weather = simulation.getWeather();
+  const dataA = computeCompareData(dA, weather, currentTidalProvider, loc.id, loc.lat, loc.lng);
+  const dataB = computeCompareData(dB, weather, currentTidalProvider, loc.id, loc.lat, loc.lng);
+  dateCompare.update(dataA, dataB);
+}
 
 // =============================================================================
 // State
@@ -277,6 +373,8 @@ const strategy = new StrategyAnalyzer();
 let showStrategy = false;
 let showStats = false;
 let strategyForecasts: FishForecast[] = [];
+let forecast24h: Forecast24h | null = null;
+let currentTidalProvider: TidalProvider = new HarmonicTidalSystem(simulation.getLocation().id);
 
 // =============================================================================
 // Date picker initialization
@@ -288,7 +386,10 @@ const simStart = simulation.getTime();
 datePicker.value = `${simStart.year}-${pad(simStart.month)}-${pad(simStart.day)}T${pad(simStart.hour)}:${pad(simStart.minute)}`;
 datePicker.addEventListener('change', () => {
   if (!datePicker.value) return;
-  simulation.setDate(new Date(datePicker.value));
+  const date = new Date(datePicker.value);
+  simulation.setDate(date);
+  rebuildFish();
+  reloadSimulation(date, simulation.getLocation().id);
 });
 
 // =============================================================================
@@ -372,6 +473,39 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
     case 'I':
       showStats = !showStats;
       break;
+    case 'p':
+    case 'P':
+      forecastPanel.toggle();
+      break;
+    case 'S': {
+      // Shift+S: screenshot capture (lowercase 's' is not handled here)
+      const st = simulation.getTime();
+      const w = simulation.getWeather();
+      const ti = simulation.getTidalInfo();
+      const loc = simulation.getLocation();
+      const topForecasts = strategy.analyze(st, w, ti, loc.id).slice(0, 3);
+      screenshotCapture.capture({
+        date: `${st.year}-${pad(st.month)}-${pad(st.day)} ${pad(st.hour)}:${pad(st.minute)}`,
+        location: loc.nameKo,
+        multtae: `${ti.multtae}\uBB3C${ti.isSari ? ' (\uC0AC\uB9AC)' : ti.isJogeum ? ' (\uC870\uAE08)' : ''}`,
+        waterTemp: `${w.surfaceTemp.toFixed(1)}\u00B0C`,
+        topSpecies: topForecasts.map(f => `${f.nameKo} (${f.score}\uC810)`),
+      });
+      break;
+    }
+    case 'k':
+    case 'K': {
+      dateCompare.toggle();
+      if (dateCompare.isVisible()) {
+        // Initialize dates: A = current sim date, B = tomorrow
+        const simDate = new Date(simulation.getTime().timestamp);
+        const tomorrow = new Date(simDate.getTime() + 86_400_000);
+        dateCompare.setDateA(simDate);
+        dateCompare.setDateB(tomorrow);
+        updateDateCompare();
+      }
+      break;
+    }
   }
 });
 
@@ -434,9 +568,14 @@ function gameLoop(nowMs: number): void {
   // Omniscient mode: transparent water to see fish. Normal: opaque realistic water.
   if (viewMode === 'omniscient') {
     waterSystem.setOpacity(0.25);
+    currentParticles.setVisible(true);
   } else {
+    currentParticles.setVisible(false);
     // Don't override — let weather-based opacity from updateMaterial apply
   }
+
+  // Update current particles
+  currentParticles.update(dtSec, tidal.currentForce, tidal.waterLevel);
 
   // Lantern: L key cycles brightness (off → low → medium → high)
   const lanternTarget = LANTERN_LEVELS[lanternLevel];
@@ -499,6 +638,9 @@ function gameLoop(nowMs: number): void {
   // --- Camera update ---
   controls.update();
 
+  // --- Terrain labels (projected HTML overlays) ---
+  terrainLabels.update(camera, viewMode);
+
   // --- Render ---
   renderer.render(scene, camera);
 
@@ -553,6 +695,11 @@ function gameLoop(nowMs: number): void {
     // Compute strategy forecasts
     strategyForecasts = strategy.analyze(simTime, weather, tidal, simulation.getLocation().id);
 
+    // Compute 24h forecast (for forecast panel)
+    if (forecastPanel.isVisible()) {
+      forecast24h = strategy.analyze24h(simTime, weather, currentTidalProvider, simulation.getLocation().id);
+    }
+
     // Update ecology overlay (seaweed + plankton)
     ecologyOverlay.setVisible(viewMode === 'omniscient');
     if (viewMode === 'omniscient') {
@@ -566,6 +713,12 @@ function gameLoop(nowMs: number): void {
 
   // --- Update session stats HUD ---
   hudOverlay.updateStats(sessionStats.getData(), sessionStats.getHitRate(), showStats);
+
+  // --- Update forecast panel ---
+  if (forecast24h && forecastPanel.isVisible()) {
+    const loc = simulation.getLocation();
+    forecastPanel.update(forecast24h, new Date(simTime.timestamp), loc.lat, loc.lng, [], []);
+  }
 
   requestAnimationFrame(gameLoop);
 }
