@@ -1,6 +1,7 @@
 import { HarmonicTidalSystem, type TidalProvider } from './tidal';
 import { WeatherSystem } from './weather';
 import { EcologySystem } from './ecology';
+import { EnvironmentSystem } from './environment';
 import { SpatialHash } from './spatial-hash';
 import { AgentSystem } from './fish';
 import { createSimTime } from './lunar';
@@ -31,6 +32,11 @@ export class Simulation {
   private ecologySystem: EcologySystem;
   private spatialHash: SpatialHash;
   private agentSystem: AgentSystem;
+
+  private environment: EnvironmentSystem;
+  private envAccum1s = 0;
+  private envAccum30s = 0;
+  private lastDay = -1;
 
   // Zero velocity fields — OceanSystem (Web Worker) is NOT created here.
   // Ocean integration happens in main.ts.
@@ -64,6 +70,16 @@ export class Simulation {
       PLANKTON_GRID_WIDTH,
       PLANKTON_GRID_HEIGHT,
     );
+    this.environment = new EnvironmentSystem(
+      this.location.monthlyTemp,
+      this.terrain,
+      this.location.floodDirection,
+      this.location.lat,
+      this.location.lng,
+      PLANKTON_GRID_WIDTH,
+      PLANKTON_GRID_HEIGHT,
+    );
+    this.environment.onDateChange(startDate);
     this.spatialHash = new SpatialHash(2);
     this.agentSystem = new AgentSystem(this.terrain, this.spatialHash);
 
@@ -110,6 +126,43 @@ export class Simulation {
     const tSec = this.currentTime / 1000;
     const waterLevel = this.tidalSystem.getWaterLevel(tSec);
     const currentForce = this.tidalSystem.getCurrentForce(tSec);
+
+    // ── Environment scheduling ────────────────────────────────────────────
+    // Date change → recalculate sun times, pressure scenario, seaweed multiplier
+    const currentDay = simTime.day;
+    if (currentDay !== this.lastDay) {
+      this.lastDay = currentDay;
+      this.environment.onDateChange(new Date(this.currentTime));
+      this.ecologySystem.setSeaweedTempMultiplier(
+        this.environment.getSeaweedTempMultiplier(),
+      );
+    }
+
+    // Every 1s → update current field from tidal rate/direction
+    this.envAccum1s += dtSec;
+    if (this.envAccum1s >= 1) {
+      this.envAccum1s -= 1;
+      const tidalRate = this.tidalSystem.getWaterLevelRate(tSec);
+      const direction = this.tidalSystem.getTideDirection(tSec);
+      this.environment.updateCurrentField(Math.abs(tidalRate), direction);
+
+      // Copy velocity arrays from environment to simulation fields
+      const { vx, vz } = this.environment.getVelocityArrays();
+      this.velocityX.set(vx.subarray(0, this.velocityX.length));
+      this.velocityY.set(vz.subarray(0, this.velocityY.length));
+    }
+
+    // Every 30s → sync weather pressure from environment
+    this.envAccum30s += dtSec;
+    if (this.envAccum30s >= 30) {
+      this.envAccum30s -= 30;
+      const epochSec = this.currentTime / 1000;
+      const pressureTrend = this.environment.getPressureTrend(epochSec);
+      this.weatherSystem.setPressure(pressureTrend.current);
+
+      const weatherState = this.weatherSystem.getState();
+      this.environment.onWeatherUpdate(weatherState.windSpeed, pressureTrend.current);
+    }
 
     // Update ecology
     const weatherState = this.weatherSystem.getState();
@@ -189,6 +242,10 @@ export class Simulation {
     return this.ecologySystem.getSeaweedDensity(x, y);
   }
 
+  getEnvironment(): EnvironmentSystem {
+    return this.environment;
+  }
+
   getEcology(): EcologySystem {
     return this.ecologySystem;
   }
@@ -213,6 +270,17 @@ export class Simulation {
       PLANKTON_GRID_WIDTH,
       PLANKTON_GRID_HEIGHT,
     );
+    this.environment = new EnvironmentSystem(
+      loc.monthlyTemp,
+      this.terrain,
+      loc.floodDirection,
+      loc.lat,
+      loc.lng,
+      PLANKTON_GRID_WIDTH,
+      PLANKTON_GRID_HEIGHT,
+    );
+    const d = new Date(this.currentTime);
+    this.environment.onDateChange(d);
     this.weatherSystem = new WeatherSystem({
       pressure: 1015,
       temperature: loc.surfaceTemp,
@@ -220,7 +288,9 @@ export class Simulation {
       surfaceTemp: loc.surfaceTemp,
       bottomTemp: loc.bottomTemp,
     });
-    const d = new Date(this.currentTime);
+    this.lastDay = -1;
+    this.envAccum1s = 0;
+    this.envAccum30s = 0;
     this.spawnForMonth(d.getMonth() + 1);
   }
 
