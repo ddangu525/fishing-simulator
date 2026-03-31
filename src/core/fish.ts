@@ -2,6 +2,15 @@ import { FishAgent, GrowthStage } from './types';
 import { SpatialHash } from './spatial-hash';
 import { TerrainGrid } from './terrain';
 import { SpeciesParams } from '../data/fish-species';
+import {
+  computeTempScale,
+  computeTempDepthSteering,
+  computeCurrentResponse,
+  computePressureScale,
+  computePressureDepthOffset,
+  updateEnergy,
+  computeEnergyScale,
+} from './fish-environment';
 
 let nextId = 0;
 
@@ -61,6 +70,8 @@ export class AgentSystem {
     seaweedDensityFn: ((x: number, y: number) => number) | null = null,
     planktonW = 250,
     planktonH = 125,
+    pressureDelta = 0,
+    getWaterTempFn: ((gridX: number, gridZ: number, depthM: number) => number) | null = null,
   ): void {
     // Rebuild spatial hash
     this.spatialHash.clear();
@@ -106,6 +117,45 @@ export class AgentSystem {
       } else if (weatherClass === 'cloudy') {
         weatherSpeedMul = 1.2;
       }
+
+      // ── Environment modifiers ──────────────────────────────────────────
+      const currentDepthM = -agent.position.z;
+      let tempScale = 1.0;
+      let isTempStress = false;
+      const pressureScale = computePressureScale(pressureDelta);
+      const pressureDepthOffset = computePressureDepthOffset(pressureDelta);
+
+      if (getWaterTempFn) {
+        const tix = Math.min(W - 1, Math.max(0, Math.floor(agent.position.x)));
+        const tiz = Math.min(H - 1, Math.max(0, Math.floor(agent.position.y)));
+        const waterTemp = getWaterTempFn(tix, tiz, currentDepthM);
+        tempScale = computeTempScale(waterTemp, species.tempMin, species.tempMax);
+        isTempStress = tempScale < 1.0;
+
+        const tempAbove = getWaterTempFn(tix, tiz, Math.max(species.depthMin, currentDepthM - 2));
+        const tempBelow = getWaterTempFn(tix, tiz, Math.min(species.depthMax, currentDepthM + 2));
+        const depthSteering = computeTempDepthSteering(waterTemp, tempAbove, tempBelow, species.tempMin, species.tempMax);
+        // positive steering = rise (shallower = less negative z), negative = sink (deeper = more negative z)
+        agent.position.z += depthSteering * dt;
+      }
+
+      // Pressure depth offset (gradual movement toward target)
+      if (pressureDepthOffset !== 0) {
+        const targetDepth = currentDepthM - pressureDepthOffset;
+        const clampedDepth = Math.max(species.depthMin, Math.min(species.depthMax, targetDepth));
+        agent.position.z += ((-clampedDepth) - agent.position.z) * 0.01;
+      }
+
+      // Energy-based deactivation
+      const energyScale = computeEnergyScale(agent.energy);
+      if (agent.energy < 0.2) {
+        agent.isActive = false;
+      }
+
+      // Declare steering variables accessible in both active and energy update blocks
+      let predatorChaseX = 0;
+      let predatorChaseY = 0;
+      let currentResp = { steerX: 0, steerY: 0, driftScale: 1.0, speedBonus: 1.0 };
 
       if (!agent.isActive) {
         // Inactive: slow drift + push deep + seek reef shelter
@@ -165,8 +215,6 @@ export class AgentSystem {
         }
 
         // --- Predator-prey interactions with OTHER species ---
-        let predatorChaseX = 0;
-        let predatorChaseY = 0;
         let preyFleeX = 0;
         let preyFleeY = 0;
 
@@ -290,19 +338,23 @@ export class AgentSystem {
           }
         }
 
-        // Current influence from velocity field
-        const ix = Math.min(W - 1, Math.max(0, Math.floor(agent.position.x)));
-        const iy = Math.min(H - 1, Math.max(0, Math.floor(agent.position.y)));
-        const cellIdx = iy * W + ix;
-        steerX += vx[cellIdx] * 0.5;
-        steerY += vy[cellIdx] * 0.5;
+        // Current influence — speed-based response
+        const cix = Math.min(W - 1, Math.max(0, Math.floor(agent.position.x)));
+        const ciy = Math.min(H - 1, Math.max(0, Math.floor(agent.position.y)));
+        const cellIdx = ciy * W + cix;
+        const cvx = vx[cellIdx];
+        const cvy = vy[cellIdx];
+        currentResp = computeCurrentResponse(cvx, cvy, species.speed, agent.velocity.x, agent.velocity.y);
+        steerX += cvx * currentResp.driftScale + currentResp.steerX;
+        steerY += cvy * currentResp.driftScale + currentResp.steerY;
 
         agent.velocity.x += steerX * dt;
         agent.velocity.y += steerY * dt;
       }
 
       // Clamp speed — species.speed * 5 cells/sec (speed 5 → 25 cells/sec ≈ 2.5m/sec)
-      const maxSpeed = species.speed * 5;
+      const combinedScale = Math.max(0.1, Math.min(3.0, tempScale * pressureScale * energyScale * currentResp.speedBonus));
+      const maxSpeed = species.speed * 5 * combinedScale;
       const curSpeed = Math.sqrt(
         agent.velocity.x * agent.velocity.x + agent.velocity.y * agent.velocity.y,
       );
@@ -320,6 +372,39 @@ export class AgentSystem {
       const depthWander = (Math.random() - 0.5) * species.speed * 0.1 * dt;
       agent.position.z += depthWander;
       agent.position.z = Math.max(-species.depthMax, Math.min(-species.depthMin, agent.position.z));
+
+      // ── Energy update ──────────────────────────────────────────────────
+      {
+        const eix = Math.min(W - 1, Math.max(0, Math.floor(agent.position.x)));
+        const eiy = Math.min(H - 1, Math.max(0, Math.floor(agent.position.y)));
+        const eci = eiy * W + eix;
+        const ecvx = vx[eci];
+        const ecvy = vy[eci];
+        const dot = agent.velocity.x * ecvx + agent.velocity.y * ecvy;
+        const isAgainstCurrent = dot < -0.1;
+        const isHunting = agent.isActive && species.foodType === 'carnivore' && (predatorChaseX !== 0 || predatorChaseY !== 0);
+        const curSpd = Math.sqrt(agent.velocity.x ** 2 + agent.velocity.y ** 2);
+        const isResting = !isTempStress && curSpd < 2;
+
+        let isFeeding = false;
+        if (seaweedDensityFn && (species.foodType === 'herbivore' || species.foodType === 'omnivore')) {
+          if (seaweedDensityFn(agent.position.x, agent.position.y) > 0.1) isFeeding = true;
+        }
+        if (plankton && species.foodType === 'filter_feeder') {
+          const epx = Math.floor((agent.position.x / W) * planktonW);
+          const epy = Math.floor((agent.position.y / H) * planktonH);
+          const epi = Math.max(0, Math.min(planktonW * planktonH - 1, epy * planktonW + epx));
+          if (plankton[epi] > 0.05) isFeeding = true;
+        }
+
+        agent.energy = updateEnergy(agent.energy, dt, {
+          isAgainstCurrent,
+          isTempStress,
+          isHunting,
+          isFeeding,
+          isResting,
+        });
+      }
 
       // Terrain depth check: push fish away from land (depth >= 0)
       {
