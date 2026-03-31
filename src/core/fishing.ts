@@ -258,6 +258,11 @@ export class FishingSystem {
     const moonDist = Math.min(simTime.moonPhase, 1 - simTime.moonPhase);
     if (moonDist < 0.1) biteChance *= 1.3;
 
+    // Energy modifier: exhausted fish don't bite, comfortable fish bite more
+    if (closestAgent.energy < 0.2) biteChance *= 0.3;
+    else if (closestAgent.energy < 0.5) biteChance *= 0.7;
+    else if (closestAgent.energy >= 0.8) biteChance *= 1.5; // well-fed = actively feeding
+
     if (Math.random() < biteChance) {
       this.state = 'nibble';
       this.stateTimer = 0;

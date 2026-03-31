@@ -133,4 +133,42 @@ describe('FishingSystem', () => {
     fs.cast(10, 10, 1000, 500); // should be ignored
     expect(fs.getState()).toBe('casting');
   });
+
+  it('low-energy fish have reduced bite rate compared to high-energy fish', () => {
+    // Hook at world (0, 0) maps to grid (500, 250) in a 1000x500 grid
+    const hookWorldX = 0;
+    const hookWorldZ = 0;
+    const gridW = 1000;
+    const gridH = 500;
+    // Hook grid position: floor((0 + 50) / 100 * 1000) = 500, floor((0 + 25) / 50 * 500) = 250
+
+    // Test with low energy fish (1000 trials)
+    let lowEnergyBites = 0;
+    for (let i = 0; i < 1000; i++) {
+      const fs1 = new FishingSystem();
+      fs1.cast(hookWorldX, hookWorldZ, gridW, gridH);
+      fs1.update(0.6, [], baseTime, baseWeather, baseTidal, gridW, gridH);
+      const lowEnergyAgent = mockAgent(500, 250);
+      lowEnergyAgent.energy = 0.1; // very low energy
+      fs1.update(0.01, [lowEnergyAgent], baseTime, baseWeather, baseTidal, gridW, gridH);
+      if (fs1.getState() === 'nibble') lowEnergyBites++;
+    }
+
+    // Test with high energy fish (1000 trials)
+    let highEnergyBites = 0;
+    for (let i = 0; i < 1000; i++) {
+      const fs2 = new FishingSystem();
+      fs2.cast(hookWorldX, hookWorldZ, gridW, gridH);
+      fs2.update(0.6, [], baseTime, baseWeather, baseTidal, gridW, gridH);
+      const highEnergyAgent = mockAgent(500, 250);
+      highEnergyAgent.energy = 0.9; // very high energy
+      fs2.update(0.01, [highEnergyAgent], baseTime, baseWeather, baseTidal, gridW, gridH);
+      if (fs2.getState() === 'nibble') highEnergyBites++;
+    }
+
+    // High energy should have significantly more bites than low energy
+    // With energy 0.9: 1.5x multiplier, with energy 0.1: 0.3x multiplier
+    // Ratio should be roughly 5x (1.5 / 0.3)
+    expect(highEnergyBites).toBeGreaterThan(lowEnergyBites * 2);
+  });
 });
