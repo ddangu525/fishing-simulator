@@ -130,7 +130,14 @@ export function computePressureDepthOffset(delta24h: number): number {
   return 0;
 }
 
-// ========== Task 4: Energy System (Stub) ==========
+// ========== Task 4: Energy System ==========
+
+const BASE_DRAIN = 0.001;
+const CURRENT_DRAIN = 0.003;
+const TEMP_STRESS_DRAIN = 0.002;
+const HUNTING_DRAIN = 0.002;
+const FEEDING_RECOVERY = 0.05;
+const REST_RECOVERY = 0.001;
 
 export interface EnergyFactors {
   isAgainstCurrent: boolean;
@@ -140,14 +147,31 @@ export interface EnergyFactors {
   isResting: boolean;
 }
 
-export function updateEnergy(
-  _energy: number,
-  _dt: number,
-  _factors: EnergyFactors,
-): number {
-  throw new Error('Not implemented');
+/**
+ * Update fish energy based on activity factors and elapsed time.
+ * @param energy Current energy [0, 1]
+ * @param dt Time delta (seconds)
+ * @param factors Activity state flags
+ * @returns New energy clamped to [0, 1]
+ */
+export function updateEnergy(energy: number, dt: number, factors: EnergyFactors): number {
+  let delta = -BASE_DRAIN * dt;
+  if (factors.isAgainstCurrent) delta -= CURRENT_DRAIN * dt;
+  if (factors.isTempStress) delta -= TEMP_STRESS_DRAIN * dt;
+  if (factors.isHunting) delta -= HUNTING_DRAIN * dt;
+  if (factors.isFeeding) delta += FEEDING_RECOVERY * dt;
+  if (factors.isResting) delta += REST_RECOVERY * dt;
+  return Math.max(0, Math.min(1, energy + delta));
 }
 
-export function computeEnergyScale(_energy: number): number {
-  throw new Error('Not implemented');
+/**
+ * Compute speed/activity scale based on current energy level.
+ * Low energy = reduced activity.
+ * @param energy Current energy [0, 1]
+ * @returns Activity scale [0.3, 0.7, 1.0]
+ */
+export function computeEnergyScale(energy: number): number {
+  if (energy >= 0.5) return 1.0;
+  if (energy >= 0.2) return 0.7;
+  return 0.3;
 }
