@@ -101,14 +101,33 @@ export function computeCurrentResponse(
   return result;
 }
 
-// ========== Task 3: Pressure Modifier (Stub) ==========
+// ========== Task 3: Pressure Modifier ==========
 
-export function computePressureScale(_delta24h: number): number {
-  throw new Error('Not implemented');
+/**
+ * Compute activity scale modifier from 24-hour pressure change.
+ * Falling pressure (low pressure system) = more active.
+ * Rising pressure = less active.
+ * @param delta24h Change in pressure over 24 hours (hPa)
+ * @returns Activity multiplier [0.6, 1.0, 1.3, 1.5]
+ */
+export function computePressureScale(delta24h: number): number {
+  if (delta24h < -8) return 1.5;
+  if (delta24h < -3) return 1.3;
+  if (delta24h > 3) return 0.6;
+  return 1.0;
 }
 
-export function computePressureDepthOffset(_delta24h: number): number {
-  throw new Error('Not implemented');
+/**
+ * Compute depth preference change from pressure trend.
+ * Falling pressure = move shallower. Rising pressure = move deeper.
+ * @param delta24h Change in pressure over 24 hours (hPa)
+ * @returns Depth offset (positive = shallower, negative = deeper)
+ */
+export function computePressureDepthOffset(delta24h: number): number {
+  if (delta24h < -8) return 2;
+  if (delta24h < -3) return 1;
+  if (delta24h > 3) return -2;
+  return 0;
 }
 
 // ========== Task 4: Energy System (Stub) ==========
