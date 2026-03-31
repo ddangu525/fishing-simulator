@@ -36,6 +36,7 @@ export class Simulation {
   private environment: EnvironmentSystem;
   private envAccum1s = 0;
   private envAccum30s = 0;
+  private cachedPressureDelta = 0;
   private lastDay = -1;
 
   // Zero velocity fields — OceanSystem (Web Worker) is NOT created here.
@@ -159,6 +160,7 @@ export class Simulation {
       const epochSec = this.currentTime / 1000;
       const pressureTrend = this.environment.getPressureTrend(epochSec);
       this.weatherSystem.setPressure(pressureTrend.current);
+      this.cachedPressureDelta = pressureTrend.delta24h;
 
       const weatherState = this.weatherSystem.getState();
       this.environment.onWeatherUpdate(weatherState.windSpeed, pressureTrend.current);
@@ -185,6 +187,8 @@ export class Simulation {
       (x: number, y: number) => this.ecologySystem.getSeaweedDensity(x, y),
       PLANKTON_GRID_WIDTH,
       PLANKTON_GRID_HEIGHT,
+      this.cachedPressureDelta,
+      (gx: number, gz: number, dm: number) => this.environment.getWaterTemp(gx, gz, dm),
     );
 
     // Suppress unused variable warnings
