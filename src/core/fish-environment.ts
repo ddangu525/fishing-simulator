@@ -42,8 +42,7 @@ export function computeTempDepthSteering(
   const distBelow = Math.abs(tempBelow - midPreferred);
 
   // If current is already best or equal to best, stay
-  if (distCurrent < distAbove && distCurrent < distBelow) return 0;
-  if (distCurrent === distAbove && distCurrent === distBelow) return 0;
+  if (distCurrent <= distAbove && distCurrent <= distBelow) return 0;
 
   const STEERING_STRENGTH = 0.5;
   if (distAbove < distBelow) return STEERING_STRENGTH;

@@ -150,7 +150,7 @@ describe('FishingSystem', () => {
       fs1.update(0.6, [], baseTime, baseWeather, baseTidal, gridW, gridH);
       const lowEnergyAgent = mockAgent(500, 250);
       lowEnergyAgent.energy = 0.1; // very low energy
-      fs1.update(0.01, [lowEnergyAgent], baseTime, baseWeather, baseTidal, gridW, gridH);
+      fs1.update(1.0, [lowEnergyAgent], baseTime, baseWeather, baseTidal, gridW, gridH);
       if (fs1.getState() === 'nibble') lowEnergyBites++;
     }
 
@@ -162,7 +162,7 @@ describe('FishingSystem', () => {
       fs2.update(0.6, [], baseTime, baseWeather, baseTidal, gridW, gridH);
       const highEnergyAgent = mockAgent(500, 250);
       highEnergyAgent.energy = 0.9; // very high energy
-      fs2.update(0.01, [highEnergyAgent], baseTime, baseWeather, baseTidal, gridW, gridH);
+      fs2.update(1.0, [highEnergyAgent], baseTime, baseWeather, baseTidal, gridW, gridH);
       if (fs2.getState() === 'nibble') highEnergyBites++;
     }
 

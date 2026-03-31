@@ -396,6 +396,8 @@ export class AgentSystem {
           const epi = Math.max(0, Math.min(planktonW * planktonH - 1, epy * planktonW + epx));
           if (plankton[epi] > 0.05) isFeeding = true;
         }
+        // Carnivore predation recovery: actively chasing prey = feeding
+        if (species.foodType === 'carnivore' && isHunting) isFeeding = true;
 
         agent.energy = updateEnergy(agent.energy, dt, {
           isAgainstCurrent,
