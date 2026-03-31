@@ -49,3 +49,86 @@ export function computeTempDepthSteering(
   if (distAbove < distBelow) return STEERING_STRENGTH;
   return -STEERING_STRENGTH;
 }
+
+// ========== Task 2: Current Modifier ==========
+
+export interface CurrentResponse {
+  steerX: number;
+  steerY: number;
+  driftScale: number;
+  speedBonus: number;
+}
+
+/**
+ * Compute fish response to water current based on swimming speed.
+ * Weak fish flee from currents, fast fish ride them.
+ * @param cvx Current velocity X component
+ * @param cvy Current velocity Y component
+ * @param speed Fish swimming speed [0, 10+]
+ * @param velX Fish velocity X component
+ * @param velY Fish velocity Y component
+ * @returns Steering, drift, and speed adjustments
+ */
+export function computeCurrentResponse(
+  cvx: number,
+  cvy: number,
+  speed: number,
+  velX: number,
+  velY: number,
+): CurrentResponse {
+  const magnitude = Math.sqrt(cvx * cvx + cvy * cvy);
+  const result: CurrentResponse = { steerX: 0, steerY: 0, driftScale: 1.0, speedBonus: 1.0 };
+
+  if (speed <= 4) {
+    // Weak fish: flee from strong currents, drift with mild ones
+    result.driftScale = 1.5;
+    if (magnitude > 0.3) {
+      const FLEE_STRENGTH = 0.3;
+      const normX = cvx / (magnitude + 1e-6);
+      const normY = cvy / (magnitude + 1e-6);
+      result.steerX = -normX * FLEE_STRENGTH;
+      result.steerY = -normY * FLEE_STRENGTH;
+    }
+  } else if (speed >= 7) {
+    // Fast fish: resist drift, ride favorable currents for speed boost
+    result.driftScale = 0.7;
+    const dot = velX * cvx + velY * cvy;
+    if (dot > 0 && magnitude > 0.1) {
+      result.speedBonus = 1.3;
+    }
+  }
+
+  return result;
+}
+
+// ========== Task 3: Pressure Modifier (Stub) ==========
+
+export function computePressureScale(_delta24h: number): number {
+  throw new Error('Not implemented');
+}
+
+export function computePressureDepthOffset(_delta24h: number): number {
+  throw new Error('Not implemented');
+}
+
+// ========== Task 4: Energy System (Stub) ==========
+
+export interface EnergyFactors {
+  isAgainstCurrent: boolean;
+  isTempStress: boolean;
+  isHunting: boolean;
+  isFeeding: boolean;
+  isResting: boolean;
+}
+
+export function updateEnergy(
+  _energy: number,
+  _dt: number,
+  _factors: EnergyFactors,
+): number {
+  throw new Error('Not implemented');
+}
+
+export function computeEnergyScale(_energy: number): number {
+  throw new Error('Not implemented');
+}
